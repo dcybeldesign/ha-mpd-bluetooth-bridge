@@ -442,6 +442,13 @@ monitor_speaker() {
         # quand on sait l'enceinte connectée) plutôt que dans une boucle à
         # part comme avant 2.4.1.
         bashio::log.info "Starting the DLNA renderer for ${name} (uuid=${uuid}, port=${port})..." || true
+        # PULSE_PROP donne à chaque renderer sa propre identité côté PulseAudio
+        # (GitHub issue #13). Sans elle, tous les renderers s'appellent
+        # "gmediarender" et module-stream-restore garde UN SEUL volume (et un
+        # seul sink mémorisé) pour eux tous : le volume réglé sur une enceinte
+        # était rappliqué à une autre. Constaté le 2026-12-06 : flux de la JZ à
+        # 16 % (-47 dB) hérité d'un autre flux, alors que le sink était à 100 %.
+        PULSE_PROP="application.id=bluetooth-audio-bridge.${mac//:/-}" \
         gmediarender \
             --gstout-audiosink=pulsesink \
             --gstout-audiodevice="${sink}" \

@@ -9,6 +9,11 @@
   seconds instead of up to `reconnect_interval` seconds, so its stream is
   no longer played by another speaker meanwhile. Reported in
   [#13](https://github.com/dcybeldesign/ha-mpd-bluetooth-bridge/issues/13).
+- Each speaker now has its own volume memory in PulseAudio. Until now every
+  speaker's player shared a single remembered volume, so the volume set on
+  one speaker could be applied to another one (a stream starting at 16 %
+  and sounding almost silent, or the volume following another speaker). The
+  first time a speaker plays after the update it starts at `renderer_volume`.
 - The log no longer says "connected" for a speaker that is switched off. It
   checks that the speaker is really connected first and otherwise logs that
   it did not connect.
