@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.5.3
+- Each line a speaker's player writes to the log now starts with the
+  speaker's name, for example `[Jabra SPEAK 810] ...`. With several
+  speakers you can now tell which one is playing what. The playback
+  position, written once per second, is no longer logged, which makes the
+  log much shorter. Added to help with
+  [#13](https://github.com/dcybeldesign/ha-mpd-bluetooth-bridge/issues/13).
+
 ## 2.5.2
 - Fixed music for one speaker coming out of another one. When a Bluetooth
   speaker connects or disappears, PulseAudio can move a playing stream to

@@ -457,7 +457,14 @@ monitor_speaker() {
             --uuid="${uuid}" \
             --port="${port}" \
             --logfile=stdout \
+            > >(awk -v tag="[${name}]" '/RelativeTimePosition/ { next } { print tag, $0; fflush() }') \
             &
+        # Chaque ligne du journal du renderer porte le nom de son enceinte
+        # (2.5.3, GitHub issue #13 : avec plusieurs enceintes, on ne savait pas
+        # laquelle jouait quoi) et la position de lecture, une ligne par
+        # seconde, n'est plus écrite. awk s'arrête tout seul quand le renderer
+        # se termine. "$!" reste le PID de gmediarender (la substitution de
+        # processus est créée dans le sous-shell du "&"), utilisé plus haut.
         renderer_pid=$!
     }
 
