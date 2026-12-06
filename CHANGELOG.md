@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.5.2
+- Fixed music for one speaker coming out of another one. When a Bluetooth
+  speaker connects or disappears, PulseAudio can move a playing stream to
+  another output, and the stream stayed there. The add-on now moves each
+  speaker's stream back to its own speaker (checked every 3 seconds) and
+  stops the renderer of a speaker that has just disappeared within a few
+  seconds instead of up to `reconnect_interval` seconds, so its stream is
+  no longer played by another speaker meanwhile. Reported in
+  [#13](https://github.com/dcybeldesign/ha-mpd-bluetooth-bridge/issues/13).
+- The log no longer says "connected" for a speaker that is switched off. It
+  checks that the speaker is really connected first and otherwise logs that
+  it did not connect.
+
 ## 2.5.1
 - **Set as primary** no longer drops the previous primary speaker. It stays
   configured as an extra speaker, so changing the primary speaker in the

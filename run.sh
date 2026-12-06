@@ -238,7 +238,24 @@ connect_speaker() {
     # de surveillance (étape 5).
     bluetoothctl power on || true
     if bluetoothctl connect "${mac}"; then
-        bashio::log.info "${name} connected." || true
+        # "bluetoothctl connect" rend la main avant que la connexion soit
+        # établie, et avec un code de succès même pour une enceinte éteinte :
+        # le message "connected" s'affichait donc toutes les ~30 s pour une
+        # enceinte pourtant absente (GitHub issue #13). On vérifie l'état
+        # réel, pendant 3 s au plus.
+        local attempt state=""
+        for attempt in 1 2 3; do
+            state=$(bluetoothctl info "${mac}" 2>/dev/null) || true
+            if grep -q "Connected: yes" <<<"${state}"; then
+                break
+            fi
+            sleep 1
+        done
+        if grep -q "Connected: yes" <<<"${state}"; then
+            bashio::log.info "${name} connected." || true
+        else
+            bashio::log.warning "${name} did not connect (switched off or out of range?), will retry in the monitoring loop." || true
+        fi
     else
         bashio::log.warning "Failed to connect to ${name} — will retry in the monitoring loop." || true
     fi
@@ -387,6 +404,36 @@ monitor_speaker() {
         return 0
     }
 
+    # Corrige la GitHub issue #13 : quand une enceinte Bluetooth apparaît ou
+    # disparaît, PulseAudio peut déplacer des flux en cours vers une autre
+    # sortie (modules switch-on-connect et rescue-streams), et un flux déplacé
+    # y reste : la musique destinée à une enceinte sortait alors dans une
+    # autre. Le flux de gmediarender de CETTE enceinte est donc ramené sur son
+    # propre sink s'il en est parti. Il est reconnu par le PID de gmediarender
+    # (propriété application.process.id du flux), tous les renderers portant
+    # le même nom d'application. Sans effet tant que le sink n'existe pas.
+    pin_renderer_streams() {
+        [ -n "${renderer_pid}" ] || return 0
+        local sinks target_idx inputs idx cur
+        sinks=$(pactl list short sinks 2>/dev/null) || return 0
+        target_idx=$(awk -v s="${sink}" '$2 == s { print $1; exit }' <<<"${sinks}")
+        [ -n "${target_idx}" ] || return 0
+        inputs=$(pactl list sink-inputs 2>/dev/null) || return 0
+        while read -r idx cur; do
+            [ -n "${idx}" ] || continue
+            if [ "${cur}" != "${target_idx}" ]; then
+                if pactl move-sink-input "${idx}" "${sink}" 2>/dev/null; then
+                    bashio::log.warning "The stream of ${name} had been moved to another audio output, moved it back to ${name}." || true
+                fi
+            fi
+        done < <(awk -v pid="${renderer_pid}" '
+            /^Sink Input #/ { if (n != "" && p == pid) print n, c; n = substr($3, 2); c = ""; p = "" }
+            /^[ 	]+Sink: / { c = $2 }
+            /application.process.id = / { gsub(/"/, "", $3); p = $3 }
+            END { if (n != "" && p == pid) print n, c }
+        ' <<<"${inputs}")
+    }
+
     start_renderer() {
         # Corrige la GitHub issue #6 : avant cette version, gmediarender
         # tournait en continu quelle que soit la connexion Bluetooth, donc
@@ -429,8 +476,37 @@ monitor_speaker() {
         bashio::log.warning "${name} not connected at startup, DLNA renderer not started yet." || true
     fi
 
+    # Contrôles rapides (2.5.2, GitHub issue #13), toutes les WATCH_TICK
+    # secondes, entre deux passages de la boucle ci-dessous (toutes les
+    # RECONNECT_INTERVAL secondes) : ramener sur son sink le flux d'un
+    # renderer qu'on lui a pris, et couper le renderer d'une enceinte qui
+    # vient de disparaître sans attendre le prochain passage, sinon PulseAudio
+    # reporte son flux sur une autre enceinte pendant ce délai. Deux contrôles
+    # consécutifs négatifs sont exigés avant de couper, pour qu'une lecture
+    # BlueZ isolée en échec ne coupe pas la musique ; le passage lent relance
+    # de toute façon le renderer si l'enceinte est en fait connectée.
+    local WATCH_TICK=3 waited=0 down_ticks=0
     while true; do
-        sleep "${RECONNECT_INTERVAL}"
+        sleep "${WATCH_TICK}"
+        waited=$((waited + WATCH_TICK))
+        if [ -n "${renderer_pid}" ] && kill -0 "${renderer_pid}" 2>/dev/null; then
+            if is_connected; then
+                down_ticks=0
+                pin_renderer_streams
+            else
+                down_ticks=$((down_ticks + 1))
+                if [ "${down_ticks}" -ge 2 ]; then
+                    down_ticks=0
+                    stop_renderer
+                fi
+            fi
+        else
+            down_ticks=0
+        fi
+        if [ "${waited}" -lt "${RECONNECT_INTERVAL}" ]; then
+            continue
+        fi
+        waited=0
         # En pause : ni reconnexion, ni renderer (l'entité passe donc
         # "indisponible", comme pour une enceinte éteinte), ni vérification
         # du sink PulseAudio qui n'existe plus tant que l'enceinte est lâchée.
