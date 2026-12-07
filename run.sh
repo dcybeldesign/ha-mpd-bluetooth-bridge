@@ -414,10 +414,11 @@ monitor_speaker() {
     # le même nom d'application. Sans effet tant que le sink n'existe pas.
     pin_renderer_streams() {
         [ -n "${renderer_pid}" ] || return 0
-        local sinks target_idx idx cur
+        local sinks target_idx inputs idx cur
         sinks=$(pactl list short sinks 2>/dev/null) || return 0
         target_idx=$(awk -v s="${sink}" '$2 == s { print $1; exit }' <<<"${sinks}")
         [ -n "${target_idx}" ] || return 0
+        inputs=$(pactl list sink-inputs 2>/dev/null) || return 0
         while read -r idx cur; do
             [ -n "${idx}" ] || continue
             if [ "${cur}" != "${target_idx}" ]; then
@@ -425,21 +426,12 @@ monitor_speaker() {
                     bashio::log.warning "The stream of ${name} had been moved to another audio output, moved it back to ${name}." || true
                 fi
             fi
-        done < <(renderer_streams)
-    }
-
-    # Une ligne "numéro_du_flux numéro_du_sink" par flux PulseAudio du
-    # renderer de CETTE enceinte.
-    renderer_streams() {
-        [ -n "${renderer_pid}" ] || return 0
-        local inputs
-        inputs=$(pactl list sink-inputs 2>/dev/null) || return 0
-        awk -v pid="${renderer_pid}" '
+        done < <(awk -v pid="${renderer_pid}" '
             /^Sink Input #/ { if (n != "" && p == pid) print n, c; n = substr($3, 2); c = ""; p = "" }
             /^[ 	]+Sink: / { c = $2 }
             /application.process.id = / { gsub(/"/, "", $3); p = $3 }
             END { if (n != "" && p == pid) print n, c }
-        ' <<<"${inputs}"
+        ' <<<"${inputs}")
     }
 
     # Suit la présence du sink de cette enceinte (2.5.4, GitHub issue #13).
@@ -466,15 +458,12 @@ monitor_speaker() {
         fi
     }
 
-    # Coupe d'abord le flux côté PulseAudio (effet immédiat), puis arrête le
-    # renderer : gmediarender continue de jouer pendant qu'il se ferme.
+    # Arrête le renderer : son flux disparaît avec lui (mesuré sur le Pi le
+    # 2026-12-07 : 0,25 s après la disparition du sink). pactl n'a pas de
+    # commande pour supprimer un flux seul, et le couper par le volume ou le
+    # mute serait mémorisé pour la lecture suivante (module-stream-restore).
     cut_renderer() {
         [ -n "${renderer_pid}" ] && kill -0 "${renderer_pid}" 2>/dev/null || return 0
-        local idx cur
-        while read -r idx cur; do
-            [ -n "${idx}" ] || continue
-            pactl kill-sink-input "${idx}" 2>/dev/null || true
-        done < <(renderer_streams)
         bashio::log.warning "The audio output of ${name} disappeared, cutting its playback." || true
         stop_renderer
         sink_lost=1
