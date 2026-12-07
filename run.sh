@@ -371,7 +371,7 @@ done
 # radio Bluetooth physique lui-même, voir vault : test du 2026-09-06).
 monitor_speaker() {
     local mac="$1" name="$2" sink="$3" card="$4" uuid="$5" port="$6"
-    local info renderer_pid=""
+    local info renderer_pid="" sink_present=0 sink_lost=0
     # renderer_pid est une variable LOCALE à cette fonction : chaque appel de
     # monitor_speaker tourne dans son propre processus (le "&" au moment de
     # l'appel, plus bas), donc le renderer_pid d'une enceinte ne peut pas se
@@ -414,11 +414,10 @@ monitor_speaker() {
     # le même nom d'application. Sans effet tant que le sink n'existe pas.
     pin_renderer_streams() {
         [ -n "${renderer_pid}" ] || return 0
-        local sinks target_idx inputs idx cur
+        local sinks target_idx idx cur
         sinks=$(pactl list short sinks 2>/dev/null) || return 0
         target_idx=$(awk -v s="${sink}" '$2 == s { print $1; exit }' <<<"${sinks}")
         [ -n "${target_idx}" ] || return 0
-        inputs=$(pactl list sink-inputs 2>/dev/null) || return 0
         while read -r idx cur; do
             [ -n "${idx}" ] || continue
             if [ "${cur}" != "${target_idx}" ]; then
@@ -426,12 +425,59 @@ monitor_speaker() {
                     bashio::log.warning "The stream of ${name} had been moved to another audio output, moved it back to ${name}." || true
                 fi
             fi
-        done < <(awk -v pid="${renderer_pid}" '
+        done < <(renderer_streams)
+    }
+
+    # Une ligne "numéro_du_flux numéro_du_sink" par flux PulseAudio du
+    # renderer de CETTE enceinte.
+    renderer_streams() {
+        [ -n "${renderer_pid}" ] || return 0
+        local inputs
+        inputs=$(pactl list sink-inputs 2>/dev/null) || return 0
+        awk -v pid="${renderer_pid}" '
             /^Sink Input #/ { if (n != "" && p == pid) print n, c; n = substr($3, 2); c = ""; p = "" }
             /^[ 	]+Sink: / { c = $2 }
             /application.process.id = / { gsub(/"/, "", $3); p = $3 }
             END { if (n != "" && p == pid) print n, c }
-        ' <<<"${inputs}")
+        ' <<<"${inputs}"
+    }
+
+    # Suit la présence du sink de cette enceinte (2.5.4, GitHub issue #13).
+    # Quand il disparaît (enceinte éteinte), PulseAudio reporte aussitôt son
+    # flux sur une autre enceinte : attendre les contrôles Bluetooth
+    # ci-dessous laissait la musique sortir ailleurs pendant 3 à 6 secondes.
+    # Seul le passage de "présent" à "absent" coupe : un renderer dont le sink
+    # n'a jamais existé (profil bloqué sur "off", voir 4bis) n'est pas touché.
+    # Une réponse en échec de PulseAudio ne change rien.
+    refresh_sink() {
+        local sinks
+        sinks=$(pactl list short sinks 2>/dev/null) || return 0
+        if awk -v s="${sink}" '$2 == s { found = 1 } END { exit !found }' <<<"${sinks}"; then
+            sink_present=1
+            # Sortie revenue après une coupure : renderer relancé tout de
+            # suite, sans attendre le prochain passage lent.
+            if [ "${sink_lost}" = 1 ] && ! is_paused && is_connected; then
+                start_renderer
+                ensure_audio_sink "${sink}" "${card}"
+            fi
+        elif [ "${sink_present}" = 1 ]; then
+            sink_present=0
+            cut_renderer
+        fi
+    }
+
+    # Coupe d'abord le flux côté PulseAudio (effet immédiat), puis arrête le
+    # renderer : gmediarender continue de jouer pendant qu'il se ferme.
+    cut_renderer() {
+        [ -n "${renderer_pid}" ] && kill -0 "${renderer_pid}" 2>/dev/null || return 0
+        local idx cur
+        while read -r idx cur; do
+            [ -n "${idx}" ] || continue
+            pactl kill-sink-input "${idx}" 2>/dev/null || true
+        done < <(renderer_streams)
+        bashio::log.warning "The audio output of ${name} disappeared, cutting its playback." || true
+        stop_renderer
+        sink_lost=1
     }
 
     start_renderer() {
@@ -466,6 +512,7 @@ monitor_speaker() {
         # se termine. "$!" reste le PID de gmediarender (la substitution de
         # processus est créée dans le sous-shell du "&"), utilisé plus haut.
         renderer_pid=$!
+        sink_lost=0
     }
 
     stop_renderer() {
@@ -491,18 +538,46 @@ monitor_speaker() {
     fi
 
     # Contrôles rapides (2.5.2, GitHub issue #13), toutes les WATCH_TICK
-    # secondes, entre deux passages de la boucle ci-dessous (toutes les
-    # RECONNECT_INTERVAL secondes) : ramener sur son sink le flux d'un
-    # renderer qu'on lui a pris, et couper le renderer d'une enceinte qui
-    # vient de disparaître sans attendre le prochain passage, sinon PulseAudio
-    # reporte son flux sur une autre enceinte pendant ce délai. Deux contrôles
-    # consécutifs négatifs sont exigés avant de couper, pour qu'une lecture
-    # BlueZ isolée en échec ne coupe pas la musique ; le passage lent relance
-    # de toute façon le renderer si l'enceinte est en fait connectée.
-    local WATCH_TICK=3 waited=0 down_ticks=0
+    # secondes, entre deux passages lents (toutes les RECONNECT_INTERVAL
+    # secondes) : ramener sur son sink le flux d'un renderer qu'on lui a pris,
+    # et couper le renderer d'une enceinte qui n'est plus connectée. Deux
+    # contrôles consécutifs négatifs sont exigés avant de couper, pour qu'une
+    # lecture BlueZ isolée en échec ne coupe pas la musique ; le passage lent
+    # relance de toute façon le renderer si l'enceinte est en fait connectée.
+    # Depuis 2.5.4, la boucle ne dort plus entre deux contrôles : elle écoute
+    # les événements de PulseAudio ("pactl subscribe") pour réagir aussitôt à
+    # la disparition du sink (voir refresh_sink). Les durées sont donc
+    # mesurées avec SECONDS, les événements arrivant à tout moment.
+    local WATCH_TICK=3 down_ticks=0 last_tick=${SECONDS} last_slow=${SECONDS}
+    local events_fd="" line read_status
+    listen_events() {
+        exec {events_fd}< <(LC_ALL=C exec pactl subscribe 2>/dev/null)
+    }
+    listen_events
+    refresh_sink
     while true; do
-        sleep "${WATCH_TICK}"
-        waited=$((waited + WATCH_TICK))
+        if [ -n "${events_fd}" ]; then
+            read_status=0
+            read -r -t 1 -u "${events_fd}" line || read_status=$?
+            if [ "${read_status}" -eq 0 ]; then
+                case "${line}" in
+                    *"'remove' on sink #"* | *"'new' on sink #"*) refresh_sink ;;
+                esac
+            elif [ "${read_status}" -le 128 ]; then
+                # Fin de flux (PulseAudio redémarré) et non simple délai
+                # écoulé : l'écoute est relancée au prochain contrôle.
+                exec {events_fd}<&-
+                events_fd=""
+            fi
+        else
+            sleep 1
+        fi
+        if [ $((SECONDS - last_tick)) -lt "${WATCH_TICK}" ]; then
+            continue
+        fi
+        last_tick=${SECONDS}
+        [ -n "${events_fd}" ] || listen_events
+        refresh_sink
         if [ -n "${renderer_pid}" ] && kill -0 "${renderer_pid}" 2>/dev/null; then
             if is_connected; then
                 down_ticks=0
@@ -517,10 +592,10 @@ monitor_speaker() {
         else
             down_ticks=0
         fi
-        if [ "${waited}" -lt "${RECONNECT_INTERVAL}" ]; then
+        if [ $((SECONDS - last_slow)) -lt "${RECONNECT_INTERVAL}" ]; then
             continue
         fi
-        waited=0
+        last_slow=${SECONDS}
         # En pause : ni reconnexion, ni renderer (l'entité passe donc
         # "indisponible", comme pour une enceinte éteinte), ni vérification
         # du sink PulseAudio qui n'existe plus tant que l'enceinte est lâchée.

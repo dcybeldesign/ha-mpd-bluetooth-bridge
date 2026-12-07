@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.5.4
+- When a speaker is switched off, its music should no longer spill over to
+  another speaker for a few seconds. The add-on now listens for the speaker's
+  audio output disappearing and cuts that speaker's playback right away,
+  instead of noticing it a few seconds later. The renderer comes back once
+  the speaker is available again; playback has to be started again, including
+  after a very short Bluetooth drop. Reported in
+  [#13](https://github.com/dcybeldesign/ha-mpd-bluetooth-bridge/issues/13).
+
 ## 2.5.3
 - Each line a speaker's player writes to the log now starts with the
   speaker's name, for example `[Jabra SPEAK 810] ...`. With several
