@@ -1,13 +1,15 @@
 # Changelog
 
 ## 2.5.4
-- When a speaker is switched off, its music should no longer spill over to
-  another speaker for a few seconds. The add-on now listens for the speaker's
-  audio output disappearing and cuts that speaker's playback right away,
-  instead of noticing it a few seconds later. The renderer comes back once
-  the speaker is available again; playback has to be started again, including
-  after a very short Bluetooth drop. Reported in
+- When a speaker is switched off, its music is now cut within a fraction of a
+  second instead of playing on another speaker for a few seconds. The add-on
+  now listens for the speaker's audio output disappearing and stops that
+  speaker's player at once. Reported in
   [#13](https://github.com/dcybeldesign/ha-mpd-bluetooth-bridge/issues/13).
+- The player now comes back as soon as the speaker's audio output returns,
+  instead of up to `reconnect_interval` seconds later. Playback has to be
+  started again, including after a very short Bluetooth drop.
+- This covers the DLNA media players. Playback through MPD is not concerned.
 
 ## 2.5.3
 - Each line a speaker's player writes to the log now starts with the
