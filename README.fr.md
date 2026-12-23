@@ -298,30 +298,28 @@ façon.
 ### Pourcentage de batterie
 
 Quand BlueZ signale le niveau de batterie via son service `Battery1`,
-l'add-on publie un état de capteur Home Assistant pour chaque enceinte
-compatible configurée. L'identifiant est stable et dérivé de l'adresse MAC
-de l'enceinte, par exemple `sensor.bluetooth_aabbccddeeff_battery`. Le
+l'add-on publie un capteur MQTT discovery pour chaque enceinte compatible
+configurée. Il apparaît comme une entité enregistrée dans **Paramètres →
+Appareils et services → Entités**, avec un identifiant stable dérivé de
+l'adresse MAC, par exemple `sensor.bluetooth_aabbccddeeff_battery`. Le
 capteur utilise la classe d'appareil standard `battery`, l'unité `%` et la
 classe d'état `measurement`. Le niveau actuel s'affiche aussi sur la page
 d'appairage.
 
 Toutes les enceintes Bluetooth ne fournissent pas cette information. Si un
 appareil ne publie pas `Battery1`, aucun état de batterie n'est publié.
-Une fois publié, l'état devient indisponible lorsque l'enceinte se
-déconnecte ou est mise en pause et affiche de nouveau le pourcentage
-signalé après sa reconnexion. Le niveau est actualisé à chaque cycle normal
-de `reconnect_interval`.
+Une fois publié, le capteur devient indisponible lorsque l'enceinte se
+déconnecte ou est mise en pause et affiche de nouveau le pourcentage signalé
+après sa reconnexion. Le niveau est actualisé à chaque cycle normal de
+`reconnect_interval`.
 
-Les états de batterie sont créés via l'API states de Core de Home Assistant,
-et non via une entité d'intégration native : le capteur n'est donc pas une
-entité native. Il ne peut pas être renommé ni personnalisé depuis l'interface
-Home Assistant. Les états créés via cette API ne survivent pas à un
-redémarrage de Core, mais l'add-on détecte quand Core redevient disponible
-et republie rapidement l'état de batterie mis en cache au lieu d'attendre le
-prochain cycle d'analyse Bluetooth.
-
-Cette publication nécessite la nouvelle permission `homeassistant_api: true`
-de l'add-on, qui donne accès à l'API Core de Home Assistant.
+Configurez un broker MQTT dans les options de l'add-on (`mqtt_host`,
+`mqtt_port` et, si nécessaire, `mqtt_username` et `mqtt_password`).
+L'intégration MQTT de Home Assistant doit utiliser le même broker avec la
+découverte activée. L'add-on publie des messages retained de découverte,
+d'état et de disponibilité : l'entité et sa dernière valeur sont ainsi
+conservées après un redémarrage de Core. L'entité peut être renommée et
+personnalisée depuis l'interface Home Assistant.
 
 ## Plusieurs enceintes
 

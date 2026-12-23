@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.5.7
+- Battery sensors now use MQTT discovery and are registered Home Assistant
+  entities, visible under Settings → Devices & services → Entities and
+  configurable from the UI.
+- Configure the MQTT broker host and, if required, port and credentials in
+  the add-on options. Discovery and state messages are retained so entities
+  and values survive Home Assistant Core restarts.
+
 ## 2.5.6
 - Improved battery sensor recovery after a Home Assistant Core restart.
   The add-on now watches availability of the Core states API and republishes

@@ -76,6 +76,43 @@ RENDERER_INITIAL_DB=$(awk -v v="${RENDERER_VOLUME}" 'BEGIN { printf "%.2f", (v -
 # default_volume (70 par défaut) aurait rendu tout le monde nettement moins
 # fort après la mise à jour.
 
+# MQTT est configuré par l'utilisateur ; les messages retained permettent à
+# Home Assistant de recréer le capteur après un redémarrage de Core.
+MQTT_HOST=$(bashio::config 'mqtt_host')
+MQTT_PORT=$(bashio::config 'mqtt_port')
+MQTT_USERNAME=$(bashio::config 'mqtt_username')
+MQTT_PASSWORD=$(bashio::config 'mqtt_password')
+MQTT_WARNING_EMITTED=0
+if [[ "${MQTT_HOST}" == "null" ]]; then MQTT_HOST=""; fi
+if [[ "${MQTT_USERNAME}" == "null" ]]; then MQTT_USERNAME=""; fi
+if [[ "${MQTT_PASSWORD}" == "null" ]]; then MQTT_PASSWORD=""; fi
+
+mqtt_publish() {
+    local topic="$1" payload="$2"
+    if ! bashio::var.has_value "${MQTT_HOST}"; then
+        if [ "${MQTT_WARNING_EMITTED}" -eq 0 ]; then
+            bashio::log.warning "Battery entity not published: configure an MQTT broker in the add-on options."
+            MQTT_WARNING_EMITTED=1
+        fi
+        return 1
+    fi
+    local -a args=(-h "${MQTT_HOST}" -p "${MQTT_PORT}"
+        -t "${topic}" -m "${payload}" -r)
+    if bashio::var.has_value "${MQTT_USERNAME}"; then
+        args+=(-u "${MQTT_USERNAME}")
+    fi
+    if bashio::var.has_value "${MQTT_PASSWORD}"; then
+        args+=(-P "${MQTT_PASSWORD}")
+    fi
+    if ! mosquitto_pub "${args[@]}" >/dev/null 2>&1; then
+        if [ "${MQTT_WARNING_EMITTED}" -eq 0 ]; then
+            bashio::log.warning "Failed to publish the battery sensor to MQTT; check the configured broker and credentials."
+            MQTT_WARNING_EMITTED=1
+        fi
+        return 1
+    fi
+}
+
 # --- 1ter. Page d'appairage Bluetooth (ingress, 2.4.0) ---
 # Petit serveur web (httpd de busybox-extras) qui sert la page ouverte
 # depuis le panneau "Bluetooth Audio" de Home Assistant (voir webui/) :
@@ -362,13 +399,17 @@ done
 # BlueZ expose Battery1 comme une propriété « Battery Percentage » dans
 # `bluetoothctl info`. Tous les appareils ne proposent pas cette propriété ;
 # aucune entité n'est créée pour eux. Pour les appareils compatibles, on
-# publie un état sensor.* via l'API Core locale de Home Assistant.
+# publie un capteur via la découverte MQTT de Home Assistant.
 # L'identifiant repose sur la MAC, pas sur le nom affiché : renommer une
 # enceinte ne recrée donc pas son entité.
 battery_entity_id() {
     local mac_hex
-    mac_hex=$(echo -n "${1^^}" | tr -cd '0-9A-Fa-f')
+    mac_hex=$(echo -n "${1^^}" | tr -cd '0-9A-Fa-f' | tr 'A-F' 'a-f')
     echo "sensor.bluetooth_${mac_hex}_battery"
+}
+
+battery_mqtt_id() {
+    echo -n "${1^^}" | tr -cd '0-9A-Fa-f' | tr 'A-F' 'a-f'
 }
 
 battery_percent() {
@@ -395,82 +436,51 @@ battery_percent() {
 
 publish_battery_state() {
     local mac="$1" name="$2" state="$3"
-    local entity_id payload
-    entity_id=$(battery_entity_id "${mac}")
+    local mac_hex mqtt_id state_topic availability_topic discovery_topic
+    local discovery_payload availability
+    mac_hex=$(battery_mqtt_id "${mac}")
+    mqtt_id="bluetooth_audio_bridge_${mac_hex}_battery"
+    state_topic="bluetooth_audio_bridge/${mac_hex}/battery/state"
+    availability_topic="bluetooth_audio_bridge/${mac_hex}/battery/availability"
+    discovery_topic="homeassistant/sensor/${mqtt_id}/config"
+    availability="offline"
     if [[ "${state}" =~ ^[0-9]+$ ]]; then
-        payload=$(jq -cn \
-            --arg state "${state}" \
-            --arg name "${name} Battery" \
-            --arg mac "${mac}" \
-            '{state: $state,
-              attributes: {
-                friendly_name: $name,
-                device_class: "battery",
-                state_class: "measurement",
-                unit_of_measurement: "%",
-                icon: "mdi:battery",
-                mac_address: $mac
-              }}') || return 0
-    else
-        payload=$(jq -cn \
-            --arg name "${name} Battery" \
-            --arg mac "${mac}" \
-            '{state: "unavailable",
-              attributes: {
-                friendly_name: $name,
-                device_class: "battery",
-                state_class: "measurement",
-                unit_of_measurement: "%",
-                icon: "mdi:battery",
-                mac_address: $mac
-              }}') || return 0
+        availability="online"
     fi
 
-    curl -sS --max-time 10 -X POST \
-        -H "Authorization: Bearer ${SUPERVISOR_TOKEN:-}" \
-        -H "Content-Type: application/json" \
-        --data "${payload}" \
-        "http://supervisor/core/api/states/${entity_id}" >/dev/null 2>&1 || true
-}
+    discovery_payload=$(jq -cn \
+        --arg name "${name} Battery" \
+        --arg unique_id "${mqtt_id}" \
+        --arg entity_id "$(battery_entity_id "${mac}")" \
+        --arg state_topic "${state_topic}" \
+        --arg availability_topic "${availability_topic}" \
+        --arg device_id "bluetooth_audio_bridge_${mac_hex}" \
+        --arg mac "${mac}" \
+        --arg device_name "${name}" \
+        '{name: $name,
+          unique_id: $unique_id,
+          default_entity_id: $entity_id,
+          state_topic: $state_topic,
+          availability_topic: $availability_topic,
+          device_class: "battery",
+          state_class: "measurement",
+          unit_of_measurement: "%",
+          device: {
+            identifiers: [$device_id],
+            name: $device_name,
+            connections: [["bluetooth", $mac]]
+          }}') || {
+        bashio::log.error "Failed to build MQTT discovery configuration for ${name}."
+        return 1
+    }
 
-# Surveille la disponibilité de Core et republie immédiatement les capteurs
-# batterie lorsque Core redémarre. Les états publiés via l'API states ne sont
-# pas enregistrés par l'intégration entity registry de Home Assistant ; ils
-# disparaissent donc avec Core. Ce watcher réduit au minimum cette absence
-# sans exiger un broker MQTT ni une entité d'intégration personnalisée.
-watch_homeassistant_battery_api() {
-    local api_was_up=0 api_status i mac name battery battery_file
-    while true; do
-        api_status=$(curl -sS --max-time 3 -o /dev/null \
-            -w '%{http_code}' \
-            -H "Authorization: Bearer ${SUPERVISOR_TOKEN:-}" \
-            "http://supervisor/core/api/" 2>/dev/null || true)
-        if [ "${api_status}" = "200" ]; then
-            if [ "${api_was_up}" -eq 0 ]; then
-                for i in "${!SPEAKERS_MAC[@]}"; do
-                    mac="${SPEAKERS_MAC[i]}"
-                    name="${SPEAKERS_NAME[i]}"
-                    battery_file="/tmp/btui/battery/${mac}"
-                    if bluetoothctl info "${mac}" 2>/dev/null | grep -q "Connected: yes"; then
-                        battery=$(battery_percent "${mac}")
-                        if [[ "${battery}" =~ ^[0-9]+$ ]] && ((battery >= 0 && battery <= 100)); then
-                            mkdir -p "/tmp/btui/battery" 2>/dev/null || true
-                            printf '%s\n' "${battery}" >"${battery_file}" 2>/dev/null || true
-                            publish_battery_state "${mac}" "${name}" "${battery}"
-                        elif [ -f "${battery_file}" ]; then
-                            publish_battery_state "${mac}" "${name}" unavailable
-                        fi
-                    elif [ -f "${battery_file}" ]; then
-                        publish_battery_state "${mac}" "${name}" unavailable
-                    fi
-                done
-            fi
-            api_was_up=1
-        else
-            api_was_up=0
-        fi
-        sleep 5
-    done
+    if ! mqtt_publish "${discovery_topic}" "${discovery_payload}" ||
+        ! mqtt_publish "${availability_topic}" "${availability}"; then
+        return 1
+    fi
+    if [[ "${state}" =~ ^[0-9]+$ ]]; then
+        mqtt_publish "${state_topic}" "${state}"
+    fi
 }
 
 # --- 5. Boucle de surveillance Bluetooth (tourne en tâche de fond) ---
@@ -510,9 +520,9 @@ monitor_speaker() {
         if [[ "${battery}" =~ ^[0-9]+$ ]] && ((battery >= 0 && battery <= 100)); then
             mkdir -p "/tmp/btui/battery" 2>/dev/null || true
             printf '%s\n' "${battery}" >"${battery_file}" 2>/dev/null || true
-            publish_battery_state "${mac}" "${name}" "${battery}"
+            publish_battery_state "${mac}" "${name}" "${battery}" || true
         elif [ -f "${battery_file}" ]; then
-            publish_battery_state "${mac}" "${name}" unavailable
+            publish_battery_state "${mac}" "${name}" unavailable || true
         fi
     }
 
@@ -765,11 +775,6 @@ for i in "${!SPEAKERS_MAC[@]}"; do
     # immédiatement à l'étape suivante sans attendre qu'elle se termine
     # (elle ne se termine jamais, c'est voulu) — une par enceinte.
 done
-
-# Re-publie les états batterie dès que l'API Core redevient disponible après
-# un redémarrage de Home Assistant, au lieu d'attendre le prochain cycle de
-# surveillance Bluetooth.
-watch_homeassistant_battery_api &
 
 # --- 5bis. Media_player natif (renderer DLNA/UPnP) ---
 # Depuis 2.4.1, gmediarender n'est plus démarré ici en une seule fois pour

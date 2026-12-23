@@ -34,6 +34,9 @@ RUN apk add --no-cache \
         # Fournit "envsubst" : petit outil pour remplacer des variables
         # (ex: ${BLUETOOTH_SINK}) dans notre fichier mpd.conf.template
         # au démarrage, sans dépendance lourde comme Python.
+        mosquitto-clients \
+        # Fournit mosquitto_pub pour publier les capteurs batterie et leur
+        # configuration MQTT discovery dans Home Assistant.
         busybox-extras
         # Fournit "httpd", le petit serveur web de busybox, qui sert la
         # page d'appairage Bluetooth (2.4.0, voir webui/ et run.sh, étape
