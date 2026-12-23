@@ -190,10 +190,11 @@ bt_is_paired() {
 
 # bt_device_json <mac> [sortie de bt_info] — état d'un appareil en JSON.
 bt_device_json() {
-    local mac="$1" info name
+    local mac="$1" info name icon
     if [ $# -ge 2 ]; then info="$2"; else info=$(bt_info "${mac}"); fi
     name=$(info_field "${info}" Name)
     [ -n "${name}" ] || name=$(info_field "${info}" Alias)
+    icon=$(info_field "${info}" Icon)
     local battery
     battery=$(battery_percent "${info}")
     local battery_json=null
@@ -203,13 +204,14 @@ bt_device_json() {
     jq -cn \
         --arg mac "${mac}" \
         --arg name "${name}" \
+        --arg icon "${icon}" \
         --argjson known "$(grep -q 'Paired:' <<<"${info}" && echo true || echo false)" \
         --argjson paired "$(info_flag "${info}" Paired)" \
         --argjson trusted "$(info_flag "${info}" Trusted)" \
         --argjson connected "$(info_flag "${info}" Connected)" \
         --argjson audio "$(grep -qE '^[[:space:]]*(UUID: Audio Sink|Icon: audio-)' <<<"${info}" && echo true || echo false)" \
         --argjson battery "${battery_json}" \
-        '{mac: $mac, name: $name, known: $known, paired: $paired, trusted: $trusted, connected: $connected, audio: $audio, battery: $battery}'
+        '{mac: $mac, name: $name, icon: $icon, known: $known, paired: $paired, trusted: $trusted, connected: $connected, audio: $audio, battery: $battery}'
 }
 
 # bt_devices_json — liste JSON des appareils Bluetooth Classic nommés.
