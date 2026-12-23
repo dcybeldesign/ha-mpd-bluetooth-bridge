@@ -358,6 +358,80 @@ for i in "${!SPEAKERS_MAC[@]}"; do
     ensure_audio_sink "$(sink_for_mac "${SPEAKERS_MAC[i]}")" "$(card_for_mac "${SPEAKERS_MAC[i]}")"
 done
 
+# --- 4ter. Batterie Bluetooth vers un capteur Home Assistant ---
+# BlueZ expose Battery1 comme une propriété « Battery Percentage » dans
+# `bluetoothctl info`. Tous les appareils ne proposent pas cette propriété ;
+# aucune entité n'est créée pour eux. Pour les appareils compatibles, on
+# publie un état sensor.* stable via l'API Core locale de Home Assistant.
+# L'identifiant repose sur la MAC, pas sur le nom affiché : renommer une
+# enceinte ne recrée donc pas son entité.
+battery_entity_id() {
+    local mac_hex
+    mac_hex=$(echo -n "${1^^}" | tr -cd '0-9A-Fa-f')
+    echo "sensor.bluetooth_${mac_hex}_battery"
+}
+
+battery_percent() {
+    local mac="$1" info
+    info=$(bluetoothctl info "${mac}" 2>/dev/null) || true
+    awk '
+        /^[[:space:]]*Battery Percentage:/ {
+            line = $0
+            sub(/^[[:space:]]*Battery Percentage:[[:space:]]*/, "", line)
+            if (line ~ /\([0-9]+\)/) {
+                sub(/^.*\(/, "", line)
+                sub(/\).*$/, "", line)
+            } else {
+                sub(/[^0-9].*$/, "", line)
+            }
+            if (line ~ /^[0-9]+$/ && line >= 0 && line <= 100) {
+                print line
+                exit
+            }
+        }
+    ' <<<"${info}"
+}
+
+publish_battery_state() {
+    local mac="$1" name="$2" state="$3"
+    local entity_id payload
+    entity_id=$(battery_entity_id "${mac}")
+    if [[ "${state}" =~ ^[0-9]+$ ]]; then
+        payload=$(jq -cn \
+            --arg state "${state}" \
+            --arg name "${name} Battery" \
+            --arg mac "${mac}" \
+            '{state: $state,
+              attributes: {
+                friendly_name: $name,
+                device_class: "battery",
+                state_class: "measurement",
+                unit_of_measurement: "%",
+                icon: "mdi:battery",
+                mac_address: $mac
+              }}') || return 0
+    else
+        payload=$(jq -cn \
+            --arg name "${name} Battery" \
+            --arg mac "${mac}" \
+            '{state: "unavailable",
+              attributes: {
+                friendly_name: $name,
+                device_class: "battery",
+                state_class: "measurement",
+                unit_of_measurement: "%",
+                icon: "mdi:battery",
+                mac_address: $mac
+              }}') || return 0
+    fi
+
+    curl -sS --max-time 10 -X POST \
+        -H "Authorization: Bearer ${SUPERVISOR_TOKEN:-}" \
+        -H "Content-Type: application/json" \
+        --data "${payload}" \
+        "http://supervisor/core/api/states/${entity_id}" >/dev/null 2>&1 || true
+}
+
 # --- 5. Boucle de surveillance Bluetooth (tourne en tâche de fond) ---
 # Vérifie périodiquement (intervalle configurable, voir RECONNECT_INTERVAL)
 # si l'enceinte est toujours connectée ; si elle ne l'est plus (mise en
@@ -382,6 +456,19 @@ monitor_speaker() {
         local i
         i=$(bluetoothctl info "${mac}" 2>/dev/null) || true
         grep -q "Connected: yes" <<<"${i}"
+    }
+
+    refresh_battery() {
+        local battery_file="/tmp/btui/battery/${mac}"
+        local battery
+        battery=$(battery_percent "${mac}")
+        if [[ "${battery}" =~ ^[0-9]+$ ]]; then
+            mkdir -p "/tmp/btui/battery" 2>/dev/null || true
+            printf '%s\n' "${battery}" >"${battery_file}" 2>/dev/null || true
+            publish_battery_state "${mac}" "${name}" "${battery}"
+        elif [ -f "${battery_file}" ] && ! is_connected; then
+            publish_battery_state "${mac}" "${name}" unavailable
+        fi
     }
 
     # Pause demandée depuis la page d'appairage (GitHub issue #8) : un fichier
@@ -525,6 +612,7 @@ monitor_speaker() {
     else
         bashio::log.warning "${name} not connected at startup, DLNA renderer not started yet." || true
     fi
+    refresh_battery
 
     # Contrôles rapides (2.5.2, GitHub issue #13), toutes les WATCH_TICK
     # secondes, entre deux passages lents (toutes les RECONNECT_INTERVAL
@@ -616,6 +704,7 @@ monitor_speaker() {
         # le profil PulseAudio peut rester bloqué sur "off" alors que
         # Bluetooth se dit déjà connecté depuis un moment (voir 4bis).
         ensure_audio_sink "${sink}" "${card}"
+        refresh_battery
     done
 }
 for i in "${!SPEAKERS_MAC[@]}"; do

@@ -185,6 +185,7 @@ const TRANSLATIONS = {
     'Not trusted': 'Pas de confiance',
     'Connected': 'Connectée',
     'Disconnected': 'Déconnectée',
+    'Battery {n}%': 'Batterie {n}%',
     'Primary': 'Principale',
     'Extra': 'Supplémentaire',
     'Pair': 'Appairer',
@@ -368,10 +369,14 @@ function button(label, className, disabled, onclick) {
 
 function badges(device) {
   const badge = (on, yes, no) => el('span', { class: on ? 'badge on' : 'badge' }, t(on ? yes : no));
-  return el('div', { class: 'badges' },
+  const items = [
     badge(device.paired, 'Paired', 'Not paired'),
     badge(device.trusted, 'Trusted', 'Not trusted'),
-    badge(device.connected, 'Connected', 'Disconnected'));
+    badge(device.connected, 'Connected', 'Disconnected')];
+  if (Number.isInteger(device.battery) && device.battery >= 0 && device.battery <= 100) {
+    items.push(el('span', { class: 'badge role' }, t('Battery {n}%', { n: device.battery })));
+  }
+  return el('div', { class: 'badges' }, ...items);
 }
 
 async function request(url, options = {}) {

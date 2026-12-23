@@ -140,6 +140,30 @@ info_field() {
     ' <<<"$1"
 }
 
+# battery_percent <sortie de bt_info> — pourcentage BlueZ Battery1.
+# BlueZ écrit normalement « Battery Percentage: 85% », mais certaines
+# versions conservent aussi une forme hexadécimale « 0x56 (86) ». Les deux
+# formes sont acceptées ; les appareils qui ne publient pas Battery1 donnent
+# une chaîne vide. La sortie doit être réservée aux valeurs 0-100.
+battery_percent() {
+    awk '
+        /^[[:space:]]*Battery Percentage:/ {
+            line = $0
+            sub(/^[[:space:]]*Battery Percentage:[[:space:]]*/, "", line)
+            if (line ~ /\([0-9]+\)/) {
+                sub(/^.*\(/, "", line)
+                sub(/\).*$/, "", line)
+            } else {
+                sub(/[^0-9].*$/, "", line)
+            }
+            if (line ~ /^[0-9]+$/ && line >= 0 && line <= 100) {
+                print line
+                exit
+            }
+        }
+    ' <<<"$1"
+}
+
 bt_is_known() {
     grep -q "Paired:" <<<"$(bt_info "$1")"
 }
@@ -169,6 +193,12 @@ bt_device_json() {
     if [ $# -ge 2 ]; then info="$2"; else info=$(bt_info "${mac}"); fi
     name=$(info_field "${info}" Name)
     [ -n "${name}" ] || name=$(info_field "${info}" Alias)
+    local battery
+    battery=$(battery_percent "${info}")
+    local battery_json=null
+    if [[ "${battery}" =~ ^[0-9]+$ ]] && ((battery >= 0 && battery <= 100)); then
+        battery_json="${battery}"
+    fi
     jq -cn \
         --arg mac "${mac}" \
         --arg name "${name}" \
@@ -177,7 +207,8 @@ bt_device_json() {
         --argjson trusted "$(info_flag "${info}" Trusted)" \
         --argjson connected "$(info_flag "${info}" Connected)" \
         --argjson audio "$(grep -qE '^[[:space:]]*(UUID: Audio Sink|Icon: audio-)' <<<"${info}" && echo true || echo false)" \
-        '{mac: $mac, name: $name, known: $known, paired: $paired, trusted: $trusted, connected: $connected, audio: $audio}'
+        --argjson battery "${battery_json}" \
+        '{mac: $mac, name: $name, known: $known, paired: $paired, trusted: $trusted, connected: $connected, audio: $audio, battery: $battery}'
 }
 
 # bt_devices_json — liste JSON des appareils Bluetooth Classic nommés.

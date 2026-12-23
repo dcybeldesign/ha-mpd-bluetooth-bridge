@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.5.5
+- Added battery reporting for Bluetooth devices that expose BlueZ's
+  `Battery1` service. Each compatible configured speaker gets a native
+  `sensor.<mac>_battery` entity with Home Assistant's standard battery
+  device class and percentage unit. The battery is also shown in the
+  pairing page and is unavailable while the speaker is disconnected.
+  Devices that do not report battery percentage are left unchanged.
+
 ## 2.5.4
 - When a speaker is switched off, its music is now cut within a fraction of a
   second instead of playing on another speaker for a few seconds. The add-on
