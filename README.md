@@ -282,9 +282,11 @@ on the normal `reconnect_interval` polling cycle.
 
 Battery states are created through Home Assistant's Core states API, not
 through a native integration entity, so the sensor is not a native entity.
-It cannot be renamed or customized from the Home Assistant UI, and its state
-disappears after a Home Assistant restart until the add-on publishes it again
-on the next update.
+It cannot be renamed or customized from the Home Assistant UI. Core states
+created through this API do not survive a Home Assistant Core restart, but
+the add-on detects when Core becomes available again and promptly republishes
+the cached battery state instead of waiting for the next Bluetooth polling
+cycle.
 
 Publishing this state requires the add-on's `homeassistant_api: true`
 permission. This is a new permission that grants the add-on access to the

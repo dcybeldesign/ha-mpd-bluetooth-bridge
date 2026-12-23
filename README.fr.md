@@ -315,8 +315,10 @@ de `reconnect_interval`.
 Les états de batterie sont créés via l'API states de Core de Home Assistant,
 et non via une entité d'intégration native : le capteur n'est donc pas une
 entité native. Il ne peut pas être renommé ni personnalisé depuis l'interface
-Home Assistant, et son état disparaît après un redémarrage de Home Assistant
-jusqu'à sa prochaine publication par l'add-on.
+Home Assistant. Les états créés via cette API ne survivent pas à un
+redémarrage de Core, mais l'add-on détecte quand Core redevient disponible
+et republie rapidement l'état de batterie mis en cache au lieu d'attendre le
+prochain cycle d'analyse Bluetooth.
 
 Cette publication nécessite la nouvelle permission `homeassistant_api: true`
 de l'add-on, qui donne accès à l'API Core de Home Assistant.

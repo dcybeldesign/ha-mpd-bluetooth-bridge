@@ -433,6 +433,46 @@ publish_battery_state() {
         "http://supervisor/core/api/states/${entity_id}" >/dev/null 2>&1 || true
 }
 
+# Surveille la disponibilité de Core et republie immédiatement les capteurs
+# batterie lorsque Core redémarre. Les états publiés via l'API states ne sont
+# pas enregistrés par l'intégration entity registry de Home Assistant ; ils
+# disparaissent donc avec Core. Ce watcher réduit au minimum cette absence
+# sans exiger un broker MQTT ni une entité d'intégration personnalisée.
+watch_homeassistant_battery_api() {
+    local api_was_up=0 api_status i mac name battery battery_file
+    while true; do
+        api_status=$(curl -sS --max-time 3 -o /dev/null \
+            -w '%{http_code}' \
+            -H "Authorization: Bearer ${SUPERVISOR_TOKEN:-}" \
+            "http://supervisor/core/api/" 2>/dev/null || true)
+        if [ "${api_status}" = "200" ]; then
+            if [ "${api_was_up}" -eq 0 ]; then
+                for i in "${!SPEAKERS_MAC[@]}"; do
+                    mac="${SPEAKERS_MAC[i]}"
+                    name="${SPEAKERS_NAME[i]}"
+                    battery_file="/tmp/btui/battery/${mac}"
+                    if bluetoothctl info "${mac}" 2>/dev/null | grep -q "Connected: yes"; then
+                        battery=$(battery_percent "${mac}")
+                        if [[ "${battery}" =~ ^[0-9]+$ ]] && ((battery >= 0 && battery <= 100)); then
+                            mkdir -p "/tmp/btui/battery" 2>/dev/null || true
+                            printf '%s\n' "${battery}" >"${battery_file}" 2>/dev/null || true
+                            publish_battery_state "${mac}" "${name}" "${battery}"
+                        elif [ -f "${battery_file}" ]; then
+                            publish_battery_state "${mac}" "${name}" unavailable
+                        fi
+                    elif [ -f "${battery_file}" ]; then
+                        publish_battery_state "${mac}" "${name}" unavailable
+                    fi
+                done
+            fi
+            api_was_up=1
+        else
+            api_was_up=0
+        fi
+        sleep 5
+    done
+}
+
 # --- 5. Boucle de surveillance Bluetooth (tourne en tâche de fond) ---
 # Vérifie périodiquement (intervalle configurable, voir RECONNECT_INTERVAL)
 # si l'enceinte est toujours connectée ; si elle ne l'est plus (mise en
@@ -725,6 +765,11 @@ for i in "${!SPEAKERS_MAC[@]}"; do
     # immédiatement à l'étape suivante sans attendre qu'elle se termine
     # (elle ne se termine jamais, c'est voulu) — une par enceinte.
 done
+
+# Re-publie les états batterie dès que l'API Core redevient disponible après
+# un redémarrage de Home Assistant, au lieu d'attendre le prochain cycle de
+# surveillance Bluetooth.
+watch_homeassistant_battery_api &
 
 # --- 5bis. Media_player natif (renderer DLNA/UPnP) ---
 # Depuis 2.4.1, gmediarender n'est plus démarré ici en une seule fois pour

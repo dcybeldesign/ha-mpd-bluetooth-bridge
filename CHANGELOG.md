@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.6
+- Improved battery sensor recovery after a Home Assistant Core restart.
+  The add-on now watches availability of the Core states API and republishes
+  cached battery states as soon as Core is available again, instead of
+  waiting for the next Bluetooth polling interval.
+
 ## 2.5.5
 - The pairing page now shows a Bluetooth-connected icon for connected
   speakers and a Bluetooth-off icon when they are disconnected or paused.
