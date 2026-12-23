@@ -8,6 +8,9 @@
   `sensor.<mac>_battery` state in Home Assistant with the standard battery
   device class and percentage unit. The battery is also shown in the
   pairing page and is unavailable while the speaker is disconnected.
+  It is not a native integration entity: it cannot be renamed from the
+  Home Assistant UI and disappears after a Home Assistant restart until the
+  add-on publishes it again on the next update.
   Devices that do not report battery percentage are left unchanged.
   Parsing now handles formats such as `0x50 (80)` and rejects out-of-range
   values.
