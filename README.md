@@ -281,9 +281,10 @@ to its reported percentage after reconnection. Battery values are refreshed
 on the normal `reconnect_interval` polling cycle.
 
 Battery states are created through Home Assistant's Core states API, not
-through a native integration entity. They cannot be renamed or customized
-from the Home Assistant UI, and a state disappears after a Home Assistant
-restart until the add-on publishes it again on the next update.
+through a native integration entity, so the sensor is not a native entity.
+It cannot be renamed or customized from the Home Assistant UI, and its state
+disappears after a Home Assistant restart until the add-on publishes it again
+on the next update.
 
 Publishing this state requires the add-on's `homeassistant_api: true`
 permission. This is a new permission that grants the add-on access to the
