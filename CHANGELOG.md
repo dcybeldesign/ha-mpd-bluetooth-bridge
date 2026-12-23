@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.6
+- Fixed battery percentages being omitted even when BlueZ reported them.
+  The parser now performs numeric range checks on the parsed value.
+
 ## 2.5.5
 - Added battery reporting for Bluetooth devices that expose BlueZ's
   `Battery1` service. Each compatible configured speaker gets a native
