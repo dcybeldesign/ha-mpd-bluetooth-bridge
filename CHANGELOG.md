@@ -1,6 +1,8 @@
 # Changelog
 
 ## 2.5.5
+- The pairing page now shows a Bluetooth-connected icon for connected
+  speakers and a Bluetooth-off icon when they are disconnected or paused.
 - Added battery reporting for Bluetooth devices that expose BlueZ's
   `Battery1` service. Each compatible configured speaker gets a
   `sensor.<mac>_battery` state in Home Assistant with the standard battery

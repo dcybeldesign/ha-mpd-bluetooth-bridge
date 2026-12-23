@@ -75,6 +75,7 @@
   .name { display: flex; align-items: center; gap: 8px; font-weight: 500; overflow-wrap: anywhere; }
   .name > span:not(.badge):not(.device-icon) { min-width: 0; overflow-wrap: anywhere; }
   .device-icon { flex: none; width: 1.5em; text-align: center; font-size: 1.1em; }
+  .device-icon svg { width: 1em; height: 1em; display: block; }
   .mac { font: 13px ui-monospace, Menlo, Consolas, monospace; color: var(--muted); }
   .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
   .badge { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--off-bg); color: var(--off); }
@@ -370,35 +371,51 @@ function button(label, className, disabled, onclick) {
 }
 
 function deviceIcon(device) {
-  const icons = {
-    'audio-card': '🎛️',
-    'audio-headphones': '🎧',
-    'audio-headset': '🎧',
-    'audio-input-microphone': '🎙️',
-    'audio-speaker': '🔊',
-    'camera-photo': '📷',
-    'camera-video': '📹',
-    computer: '💻',
-    'input-gaming': '🎮',
-    'input-keyboard': '⌨️',
-    'input-mouse': '🖱️',
-    'input-tablet': '🖊️',
-    'multimedia-player': '🎵',
-    modem: '📶',
-    'network-wireless': '📶',
-    phone: '📱',
-    printer: '🖨️',
-    scanner: '📠',
-    'video-display': '🖥️'
-  };
-  if (!device.icon) return null;
-  const glyph = Object.prototype.hasOwnProperty.call(icons, device.icon) ? icons[device.icon] : '🔹';
+  const bluetoothConnected = Boolean(device.connected) && !device.paused;
+  const bluetoothLabel = bluetoothConnected
+    ? t('Connected')
+    : device.paused
+      ? t('Paused')
+      : t('Disconnected');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+
+  const mark = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  mark.setAttribute('d', 'M12 2v20l7-7-7-5 7-5-7-3z');
+  mark.setAttribute('fill', 'none');
+  mark.setAttribute('stroke', 'currentColor');
+  mark.setAttribute('stroke-width', '1.8');
+  mark.setAttribute('stroke-linecap', 'round');
+  mark.setAttribute('stroke-linejoin', 'round');
+  svg.append(mark);
+
+  if (!bluetoothConnected) {
+    const off = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    off.setAttribute('d', 'M4 4l16 16');
+    off.setAttribute('fill', 'none');
+    off.setAttribute('stroke', 'currentColor');
+    off.setAttribute('stroke-width', '1.8');
+    off.setAttribute('stroke-linecap', 'round');
+    svg.append(off);
+  } else {
+    const left = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    left.setAttribute('d', 'M5 8l7 4-7 4');
+    left.setAttribute('fill', 'none');
+    left.setAttribute('stroke', 'currentColor');
+    left.setAttribute('stroke-width', '1.8');
+    left.setAttribute('stroke-linecap', 'round');
+    left.setAttribute('stroke-linejoin', 'round');
+    svg.append(left);
+  }
+
   return el('span', {
     class: 'device-icon',
     role: 'img',
-    'aria-label': device.icon,
-    title: device.icon
-  }, glyph);
+    'aria-label': bluetoothLabel,
+    title: bluetoothLabel
+  }, svg);
 }
 
 function badges(device) {
