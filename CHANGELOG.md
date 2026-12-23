@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.7
+- The pairing page now shows an icon for each Bluetooth device based on
+  BlueZ's reported device type. Speakers, headphones, computers, phones,
+  controllers and other supported device types use recognizable symbols,
+  with a generic icon for types that are not mapped.
+
 ## 2.5.6
 - Fixed battery percentages being omitted even when BlueZ reported them.
   The parser now performs numeric range checks on the parsed value.
