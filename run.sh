@@ -384,8 +384,9 @@ battery_percent() {
             } else {
                 sub(/[^0-9].*$/, "", line)
             }
-            if (line ~ /^[0-9]+$/ && line >= 0 && line <= 100) {
-                print line
+            value = line + 0
+            if (line ~ /^[0-9]+$/ && value >= 0 && value <= 100) {
+                print value
                 exit
             }
         }
