@@ -1,17 +1,16 @@
 # Changelog
 
-## 2.5.6
-- Fixed battery percentages being omitted even when BlueZ reported them.
-  The parser now performs numeric range checks on the parsed value, so
-  formats such as `0x50 (80)` are handled correctly.
-
 ## 2.5.5
 - Added battery reporting for Bluetooth devices that expose BlueZ's
-  `Battery1` service. Each compatible configured speaker gets a native
-  `sensor.<mac>_battery` entity with Home Assistant's standard battery
+  `Battery1` service. Each compatible configured speaker gets a
+  `sensor.<mac>_battery` state in Home Assistant with the standard battery
   device class and percentage unit. The battery is also shown in the
   pairing page and is unavailable while the speaker is disconnected.
   Devices that do not report battery percentage are left unchanged.
+  Parsing now handles formats such as `0x50 (80)` and rejects out-of-range
+  values.
+- This uses the add-on's new `homeassistant_api: true` permission to publish
+  battery states through Home Assistant's Core states API.
 
 ## 2.5.4
 - When a speaker is switched off, its music is now cut within a fraction of a

@@ -14,7 +14,7 @@ name: "Bluetooth Audio Bridge"
 # Ancien nom : "Bluetooth Speaker MPD Bridge" (ancien nom encore avant :
 # "MPD JBL Bridge").
 
-version: "2.5.6"
+version: "2.5.5"
 # Version de l'add-on. À incrémenter à chaque modification si on veut
 # que le Supervisor propose une "mise à jour" plus tard.
 # Bump en 2.0.0 : changement de nom/slug (rupture de compatibilité pour
@@ -125,7 +125,7 @@ host_dbus: true
 
 homeassistant_api: true
 # Permet à l'add-on de publier les pourcentages Battery1 lus depuis BlueZ
-# comme capteurs sensor.* natifs dans Home Assistant via l'API Core.
+# comme états sensor.* temporaires dans Home Assistant via l'API Core.
 
 # --- Réseau ---
 host_network: true

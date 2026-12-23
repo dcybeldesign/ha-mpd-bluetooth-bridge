@@ -362,7 +362,7 @@ done
 # BlueZ expose Battery1 comme une propriété « Battery Percentage » dans
 # `bluetoothctl info`. Tous les appareils ne proposent pas cette propriété ;
 # aucune entité n'est créée pour eux. Pour les appareils compatibles, on
-# publie un état sensor.* stable via l'API Core locale de Home Assistant.
+# publie un état sensor.* via l'API Core locale de Home Assistant.
 # L'identifiant repose sur la MAC, pas sur le nom affiché : renommer une
 # enceinte ne recrée donc pas son entité.
 battery_entity_id() {
@@ -462,12 +462,16 @@ monitor_speaker() {
     refresh_battery() {
         local battery_file="/tmp/btui/battery/${mac}"
         local battery
-        battery=$(battery_percent "${mac}")
-        if [[ "${battery}" =~ ^[0-9]+$ ]]; then
+        if is_connected; then
+            battery=$(battery_percent "${mac}")
+        else
+            battery=""
+        fi
+        if [[ "${battery}" =~ ^[0-9]+$ ]] && ((battery >= 0 && battery <= 100)); then
             mkdir -p "/tmp/btui/battery" 2>/dev/null || true
             printf '%s\n' "${battery}" >"${battery_file}" 2>/dev/null || true
             publish_battery_state "${mac}" "${name}" "${battery}"
-        elif [ -f "${battery_file}" ] && ! is_connected; then
+        elif [ -f "${battery_file}" ]; then
             publish_battery_state "${mac}" "${name}" unavailable
         fi
     }
@@ -679,6 +683,7 @@ monitor_speaker() {
         # du sink PulseAudio qui n'existe plus tant que l'enceinte est lâchée.
         if is_paused; then
             stop_renderer
+            refresh_battery
             continue
         fi
         # Sortie capturée puis cherchée (2.4.0, voir ensure_audio_sink) : le
