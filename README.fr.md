@@ -319,7 +319,9 @@ L'intégration MQTT de Home Assistant doit utiliser le même broker avec la
 découverte activée. L'add-on publie des messages retained de découverte,
 d'état et de disponibilité : l'entité et sa dernière valeur sont ainsi
 conservées après un redémarrage de Core. L'entité peut être renommée et
-personnalisée depuis l'interface Home Assistant.
+personnalisée depuis l'interface Home Assistant. Les publications MQTT
+réussies sont journalisées avec leur sujet dans le journal de l'add-on ; les
+identifiants et le contenu des messages ne sont pas journalisés.
 
 ## Plusieurs enceintes
 

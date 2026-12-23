@@ -111,6 +111,7 @@ mqtt_publish() {
         fi
         return 1
     fi
+    bashio::log.info "Published MQTT message to ${topic}."
 }
 
 # --- 1ter. Page d'appairage Bluetooth (ingress, 2.4.0) ---
