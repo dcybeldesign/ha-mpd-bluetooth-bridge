@@ -72,7 +72,9 @@
   }
   .item:first-child { border-top: 0; }
   .who { min-width: 0; }
-  .name { font-weight: 500; overflow-wrap: anywhere; }
+  .name { display: flex; align-items: center; gap: 8px; font-weight: 500; overflow-wrap: anywhere; }
+  .name > span:not(.badge):not(.device-icon) { min-width: 0; overflow-wrap: anywhere; }
+  .device-icon { flex: none; width: 1.5em; text-align: center; font-size: 1.1em; }
   .mac { font: 13px ui-monospace, Menlo, Consolas, monospace; color: var(--muted); }
   .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
   .badge { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--off-bg); color: var(--off); }
@@ -367,6 +369,38 @@ function button(label, className, disabled, onclick) {
   return el('button', { type: 'button', class: className, disabled, onclick }, label);
 }
 
+function deviceIcon(device) {
+  const icons = {
+    'audio-card': '🎛️',
+    'audio-headphones': '🎧',
+    'audio-headset': '🎧',
+    'audio-input-microphone': '🎙️',
+    'audio-speaker': '🔊',
+    'camera-photo': '📷',
+    'camera-video': '📹',
+    computer: '💻',
+    'input-gaming': '🎮',
+    'input-keyboard': '⌨️',
+    'input-mouse': '🖱️',
+    'input-tablet': '🖊️',
+    'multimedia-player': '🎵',
+    modem: '📶',
+    'network-wireless': '📶',
+    phone: '📱',
+    printer: '🖨️',
+    scanner: '📠',
+    'video-display': '🖥️'
+  };
+  if (!device.icon) return null;
+  const glyph = Object.prototype.hasOwnProperty.call(icons, device.icon) ? icons[device.icon] : '🔹';
+  return el('span', {
+    class: 'device-icon',
+    role: 'img',
+    'aria-label': device.icon,
+    title: device.icon
+  }, glyph);
+}
+
 function badges(device) {
   const badge = (on, yes, no) => el('span', { class: on ? 'badge on' : 'badge' }, t(on ? yes : no));
   const items = [
@@ -581,7 +615,8 @@ function renderSpeakers(locked) {
     list.append(el('li', { class: 'item' },
       el('div', { class: 'who' },
         el('div', { class: 'name' },
-          speaker.name || speaker.device_name || speaker.mac, ' ',
+          deviceIcon(speaker), el('span', {}, speaker.name || speaker.device_name || speaker.mac),
+          ' ',
           el('span', { class: 'badge role' }, t(speaker.role === 'primary' ? 'Primary' : 'Extra'))),
         el('div', { class: 'mac' }, speaker.mac),
         badges(speaker),
@@ -629,7 +664,7 @@ function renderDevices(locked) {
     const role = conf && el('span', { class: 'badge role' }, t(conf.role === 'primary' ? 'Primary' : 'Extra'));
     list.append(el('li', { class: 'item' },
       el('div', { class: 'who' },
-        el('div', { class: 'name' }, device.name || device.mac, ' ', role),
+        el('div', { class: 'name' }, deviceIcon(device), el('span', {}, device.name || device.mac), role),
         el('div', { class: 'mac' }, device.mac),
         badges(device)),
       el('div', { class: 'actions' },
