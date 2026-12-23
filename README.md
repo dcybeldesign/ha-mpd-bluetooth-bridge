@@ -287,7 +287,8 @@ MQTT integration must be connected to the same broker and have discovery
 enabled. The add-on publishes retained discovery, availability and state
 messages, so the entity and last value remain available after a Home
 Assistant Core restart. The entity can be renamed or customized from the
-Home Assistant UI.
+Home Assistant UI. Successful MQTT publishes are logged by topic in the
+add-on log; credentials and message payloads are not logged.
 
 ## Multiple speakers
 

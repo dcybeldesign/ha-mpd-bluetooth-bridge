@@ -1,6 +1,8 @@
 # Changelog
 
 ## 2.5.7
+- Successful MQTT battery sensor publishes are logged by topic in the add-on
+  log, without logging credentials or message payloads.
 - Battery sensors now use MQTT discovery and are registered Home Assistant
   entities, visible under Settings → Devices & services → Entities and
   configurable from the UI.
