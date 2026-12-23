@@ -287,6 +287,23 @@ script, ou une automatisation utilisant le service `tts.speak` ou
 `media_player.play_media` avec `media_player_entity_id` ciblant cette
 entité.
 
+### Pourcentage de batterie
+
+Quand BlueZ signale le niveau de batterie via son service `Battery1`,
+l'add-on crée un capteur Home Assistant pour chaque enceinte configurée.
+L'identifiant de l'entité est stable et dérivé de l'adresse MAC de
+l'enceinte, par exemple `sensor.bluetooth_aabbccddeeff_battery`. Le capteur
+utilise la classe d'appareil standard `battery`, l'unité `%` et la classe
+d'état `measurement`. Le niveau actuel s'affiche aussi sur la page
+d'appairage.
+
+Toutes les enceintes Bluetooth ne fournissent pas cette information. Si un
+appareil ne publie pas `Battery1`, aucun capteur de batterie n'est créé.
+Une fois créé, le capteur devient indisponible lorsque l'enceinte se
+déconnecte et affiche de nouveau le pourcentage signalé après sa
+reconnexion. Le niveau est actualisé à chaque cycle normal de
+`reconnect_interval`.
+
 L'entité reflète l'état réel de la connexion Bluetooth de l'enceinte :
 elle passe **indisponible** pendant que l'enceinte est déconnectée, au
 lieu de rester affichée "idle" comme si de rien n'était, et revient une

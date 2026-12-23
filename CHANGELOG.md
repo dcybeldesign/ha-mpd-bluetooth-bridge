@@ -2,7 +2,8 @@
 
 ## 2.5.6
 - Fixed battery percentages being omitted even when BlueZ reported them.
-  The parser now performs numeric range checks on the parsed value.
+  The parser now performs numeric range checks on the parsed value, so
+  formats such as `0x50 (80)` are handled correctly.
 
 ## 2.5.5
 - Added battery reporting for Bluetooth devices that expose BlueZ's
