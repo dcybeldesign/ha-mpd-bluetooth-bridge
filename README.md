@@ -267,12 +267,13 @@ can't be stopped and restarted the same way.
 
 ### Battery percentage
 
-When BlueZ reports a `Battery1` percentage, the add-on publishes a
-Home Assistant sensor state for each compatible configured speaker. The
-state ID is stable and derived from the speaker MAC address, for example
+When BlueZ reports a `Battery1` percentage, the add-on publishes an MQTT
+discovery sensor for each compatible configured speaker. It appears as a
+registered entity under **Settings → Devices & services → Entities**, with a
+stable entity ID derived from the speaker MAC address, for example
 `sensor.bluetooth_aabbccddeeff_battery`. It uses the standard `battery`
-device class, a `%` unit and a measurement state class. The current value
-is also displayed in the pairing page.
+device class, a `%` unit and a measurement state class. The current value is
+also displayed in the pairing page.
 
 Not every Bluetooth speaker exposes battery data. If an accessory does not
 publish `Battery1`, no battery state is published. Once published, it
@@ -280,17 +281,13 @@ becomes unavailable when that speaker disconnects or is paused and returns
 to its reported percentage after reconnection. Battery values are refreshed
 on the normal `reconnect_interval` polling cycle.
 
-Battery states are created through Home Assistant's Core states API, not
-through a native integration entity, so the sensor is not a native entity.
-It cannot be renamed or customized from the Home Assistant UI. Core states
-created through this API do not survive a Home Assistant Core restart, but
-the add-on detects when Core becomes available again and promptly republishes
-the cached battery state instead of waiting for the next Bluetooth polling
-cycle.
-
-Publishing this state requires the add-on's `homeassistant_api: true`
-permission. This is a new permission that grants the add-on access to the
-Home Assistant Core API.
+Configure an MQTT broker in the add-on options (`mqtt_host`, `mqtt_port`,
+and, if needed, `mqtt_username` and `mqtt_password`). The Home Assistant
+MQTT integration must be connected to the same broker and have discovery
+enabled. The add-on publishes retained discovery, availability and state
+messages, so the entity and last value remain available after a Home
+Assistant Core restart. The entity can be renamed or customized from the
+Home Assistant UI.
 
 ## Multiple speakers
 
