@@ -312,6 +312,32 @@ la sortie MPD optionnelle n'a pas d'équivalent, MPD étant le processus
 principal de l'add-on, qu'on ne peut pas arrêter puis relancer de la même
 façon.
 
+### Pourcentage de batterie
+
+Quand BlueZ signale le niveau de batterie via son service `Battery1`,
+l'add-on publie un état de capteur Home Assistant pour chaque enceinte
+compatible configurée. L'identifiant est stable et dérivé de l'adresse MAC
+de l'enceinte, par exemple `sensor.bluetooth_aabbccddeeff_battery`. Le
+capteur utilise la classe d'appareil standard `battery`, l'unité `%` et la
+classe d'état `measurement`. Le niveau actuel s'affiche aussi sur la page
+d'appairage.
+
+Toutes les enceintes Bluetooth ne fournissent pas cette information. Si un
+appareil ne publie pas `Battery1`, aucun état de batterie n'est publié.
+Une fois publié, l'état devient indisponible lorsque l'enceinte se
+déconnecte ou est mise en pause et affiche de nouveau le pourcentage
+signalé après sa reconnexion. Le niveau est actualisé à chaque cycle normal
+de `reconnect_interval`.
+
+Les états de batterie sont créés via l'API states de Core de Home Assistant,
+et non via une entité d'intégration native. Ils ne peuvent pas être
+renommés ni personnalisés depuis l'interface Home Assistant, et l'état
+disparaît après un redémarrage de Home Assistant jusqu'à sa prochaine
+publication par l'add-on.
+
+Cette publication nécessite la nouvelle permission `homeassistant_api: true`
+de l'add-on, qui donne accès à l'API Core de Home Assistant.
+
 ## Plusieurs enceintes
 
 Vous n'êtes pas limité à une seule enceinte Bluetooth. L'option

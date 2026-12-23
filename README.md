@@ -258,27 +258,36 @@ Once the entity exists, you can send audio to it like any other
 using the `tts.speak` or `media_player.play_media` service with
 `media_player_entity_id` targeting this entity.
 
-### Battery percentage
-
-When BlueZ reports a `Battery1` percentage, the add-on creates a
-Home Assistant sensor for each configured speaker. The entity ID is stable
-and derived from the speaker MAC address, for example
-`sensor.bluetooth_aabbccddeeff_battery`. It uses the standard `battery`
-device class, a `%` unit and a measurement state class. The current value
-is also displayed in the pairing page.
-
-Not every Bluetooth speaker exposes battery data. If an accessory does not
-publish `Battery1`, no battery sensor is created. Once a sensor has been
-created, it becomes unavailable when that speaker disconnects and returns
-to its reported percentage after reconnection. Battery values are refreshed
-on the normal `reconnect_interval` polling cycle.
-
 The entity reflects the speaker's actual Bluetooth connection: it goes
 **unavailable** while the speaker is disconnected, instead of staying
 "idle" as if nothing was wrong, and comes back once it reconnects. This
 only applies to this native `media_player`; the optional MPD output
 doesn't have an equivalent, since MPD is the add-on's main process and
 can't be stopped and restarted the same way.
+
+### Battery percentage
+
+When BlueZ reports a `Battery1` percentage, the add-on publishes a
+Home Assistant sensor state for each compatible configured speaker. The
+state ID is stable and derived from the speaker MAC address, for example
+`sensor.bluetooth_aabbccddeeff_battery`. It uses the standard `battery`
+device class, a `%` unit and a measurement state class. The current value
+is also displayed in the pairing page.
+
+Not every Bluetooth speaker exposes battery data. If an accessory does not
+publish `Battery1`, no battery state is published. Once published, it
+becomes unavailable when that speaker disconnects or is paused and returns
+to its reported percentage after reconnection. Battery values are refreshed
+on the normal `reconnect_interval` polling cycle.
+
+Battery states are created through Home Assistant's Core states API, not
+through a native integration entity. They cannot be renamed or customized
+from the Home Assistant UI, and a state disappears after a Home Assistant
+restart until the add-on publishes it again on the next update.
+
+Publishing this state requires the add-on's `homeassistant_api: true`
+permission. This is a new permission that grants the add-on access to the
+Home Assistant Core API.
 
 ## Multiple speakers
 
