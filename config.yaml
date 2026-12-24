@@ -14,12 +14,10 @@ name: "Bluetooth Audio Bridge"
 # Ancien nom : "Bluetooth Speaker MPD Bridge" (ancien nom encore avant :
 # "MPD JBL Bridge").
 
-version: "2.5.6-beta"
+version: "2.5.5"
 # Version de l'add-on. À incrémenter à chaque modification si on veut
 # que le Supervisor propose une "mise à jour" plus tard.
-# Bump en 2.5.6-beta : cache court des états Bluetooth, actualisation moins
-# fréquente de la page masquée et compilation parallèle de gmrender
-# (voir CHANGELOG).
+# Correctif de la découverte MQTT batterie inclus en 2.5.5 (voir CHANGELOG).
 # Bump en 2.0.0 : changement de nom/slug (rupture de compatibilité pour
 # quiconque avait déjà installé la v1 sous l'ancien slug "mpd_jbl_bridge").
 # Bump en 2.0.1 : correctif du profil audio PulseAudio (voir CHANGELOG).

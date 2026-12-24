@@ -53,10 +53,6 @@ sortie secondaire optionnelle.
   plus lent (dont les mises à jour de batterie et les tentatives de
   reconnexion) s'exécute toutes les `reconnect_interval` secondes (30s par
   défaut).
-- Les réponses d'état Bluetooth sont brièvement mises en cache pour éviter
-  les requêtes redondantes. La page d'appairage s'actualise environ toutes
-  les 10 secondes au premier plan et toutes les 30 secondes lorsqu'elle est
-  masquée, puis s'actualise dès qu'elle redevient visible.
 - Les deux sorties partagent le même sink PulseAudio et peuvent tourner
   simultanément ; PulseAudio mixe nativement plusieurs clients sur un
   seul sink.
