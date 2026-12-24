@@ -16,6 +16,8 @@
   payloads. Discovery, state, and availability messages are retained.
 - Battery parsing handles formats such as `0x50 (80)` and rejects
   out-of-range values.
+- Fixed MQTT discovery failing for Bluetooth battery sensors. The
+  availability topic is now included in the discovery configuration.
 
 ## 2.5.4
 - When a speaker is switched off, its music is now cut within a fraction of a
