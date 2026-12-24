@@ -522,23 +522,36 @@ monitor_speaker() {
     local mac="$1" name="$2" sink="$3" card="$4" uuid="$5" port="$6"
     local info renderer_pid="" sink_present=0 sink_lost=0
     local battery_initialized=0
+    local bt_info_cache="" bt_info_cache_at=-999
     # renderer_pid est une variable LOCALE à cette fonction : chaque appel de
     # monitor_speaker tourne dans son propre processus (le "&" au moment de
     # l'appel, plus bas), donc le renderer_pid d'une enceinte ne peut pas se
     # mélanger avec celui d'une autre, même si le nom de la variable est le
     # même partout.
 
+    refresh_bt_info() {
+        if [ $((SECONDS - bt_info_cache_at)) -ge 2 ] || [ -z "${bt_info_cache}" ]; then
+            bt_info_cache=$(bluetoothctl info "${mac}" 2>/dev/null) || bt_info_cache=""
+            bt_info_cache_at=${SECONDS}
+        fi
+    }
+
+    invalidate_bt_info() {
+        bt_info_cache=""
+        bt_info_cache_at=-999
+    }
+
     is_connected() {
-        local info
-        info=$(bluetoothctl info "${mac}" 2>/dev/null) || true
-        grep -q "Connected: yes" <<<"${info}"
+        refresh_bt_info
+        grep -q "Connected: yes" <<<"${bt_info_cache}"
     }
 
     refresh_battery() {
         local battery_file="/tmp/btui/battery/${mac}"
         local battery
+        refresh_bt_info
         if is_connected; then
-            battery=$(battery_percent "${mac}")
+            battery=$(battery_percent "${mac}" "${bt_info_cache}")
         else
             battery=""
         fi
@@ -778,8 +791,10 @@ monitor_speaker() {
         else
             bashio::log.warning "${name} disconnected, attempting to reconnect..." || true
             stop_renderer
+            invalidate_bt_info
             connect_speaker "${mac}" "${name}" || true
             sleep 2
+            invalidate_bt_info
             if is_connected; then
                 start_renderer
             fi
