@@ -464,6 +464,13 @@ async function refresh() {
   timer = setTimeout(refresh, fast ? 2000 : document.hidden ? 30000 : 10000);
 }
 
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) {
+      clearTimeout(timer);
+      refresh();
+  }
+});
+
 async function act(payload) {
   pending = true;
   actionError = '';
