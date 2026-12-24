@@ -48,10 +48,11 @@ sortie secondaire optionnelle.
   enceinte, ou d'en mettre une en pause pour qu'un autre appareil
   l'utilise, voir
   [Laisser un autre appareil utiliser une enceinte](#laisser-un-autre-appareil-utiliser-une-enceinte-pause).
-- Une boucle de fond vérifie la connexion Bluetooth toutes les
-  `reconnect_interval` secondes (30s par défaut) et reconnecte
-  automatiquement l'enceinte si elle se déconnecte (mise en veille, hors
-  de portée...).
+- Chaque enceinte fait l'objet de vérifications rapides de la connexion
+  Bluetooth et du flux audio toutes les 3 secondes. Le cycle de maintenance
+  plus lent (dont les mises à jour de batterie et les tentatives de
+  reconnexion) s'exécute toutes les `reconnect_interval` secondes (30s par
+  défaut).
 - Les deux sorties partagent le même sink PulseAudio et peuvent tourner
   simultanément ; PulseAudio mixe nativement plusieurs clients sur un
   seul sink.
@@ -266,7 +267,7 @@ qu'à confirmer l'ajout.
 |---|---|---|
 | `bluetooth_mac` | Adresse MAC de l'enceinte Bluetooth principale (format `AA:BB:CC:DD:EE:FF`). Remplie automatiquement quand vous choisissez une enceinte sur la page d'appairage ; laissez-la vide lors d'une première installation pour démarrer en mode configuration (page d'appairage uniquement). | *(vide)* |
 | `speaker_name` | Nom cosmétique des sorties (MPD et le nom affiché du `media_player`). | `Bluetooth Speaker` |
-| `reconnect_interval` | Secondes entre deux vérifications de la connexion Bluetooth (10-300). | `30` |
+| `reconnect_interval` | Secondes entre les cycles de maintenance plus lents, dont les tentatives de reconnexion et les mises à jour de batterie (10-300). Les vérifications rapides de connexion et du flux continuent toutes les 3 secondes. | `30` |
 | `enable_mpd` | Démarre ou non le serveur MPD. La connexion Bluetooth et le `media_player` natif ne sont pas affectés dans un cas comme dans l'autre ; désactivez cette option si vous ne voulez que le `media_player` natif et n'utilisez pas Music Assistant. | `true` |
 | `default_volume` | Volume (%) restauré automatiquement si le sink PulseAudio de l'enceinte est détecté muet ou à 0% (sinon reste silencieux indéfiniment, y compris après un redémarrage). N'écrase jamais un volume que vous avez choisi tant qu'il n'est pas à 0%. | `70` |
 | `renderer_volume` | Niveau de volume (tel qu'affiché par le curseur du `media_player` dans Home Assistant) auquel le `media_player` de chaque enceinte démarre, à chaque démarrage de l'add-on ou reconnexion de l'enceinte. `100` garde l'ancien comportement (il repartait toujours à 100). À ne pas confondre avec `default_volume`, qui ne concerne que le sink PulseAudio de l'enceinte. | `100` |
@@ -294,6 +295,38 @@ fois la reconnexion faite. Ça ne concerne que ce `media_player` natif ;
 la sortie MPD optionnelle n'a pas d'équivalent, MPD étant le processus
 principal de l'add-on, qu'on ne peut pas arrêter puis relancer de la même
 façon.
+
+### Pourcentage de batterie
+
+Quand BlueZ signale le niveau de batterie via son service `Battery1`,
+l'add-on publie un capteur MQTT discovery pour chaque enceinte compatible
+configurée. Il apparaît comme une entité enregistrée dans **Paramètres →
+Appareils et services → Entités**, avec un identifiant stable dérivé de
+l'adresse MAC, par exemple `sensor.bluetooth_aabbccddeeff_battery`. Le
+capteur utilise la classe d'appareil standard `battery`, l'unité `%` et la
+classe d'état `measurement`. Le niveau actuel s'affiche aussi sur la page
+d'appairage.
+
+Toutes les enceintes Bluetooth ne fournissent pas cette information. Si un
+appareil ne publie pas `Battery1`, aucun état de batterie n'est publié.
+Une fois publié, le capteur devient indisponible lorsque l'enceinte se
+déconnecte ou est mise en pause et affiche de nouveau le pourcentage signalé
+après sa reconnexion. Les capteurs existants deviennent aussi indisponibles
+si aucune valeur n'est disponible au démarrage de l'add-on ou si aucune mise
+à jour n'arrive pendant trois cycles `reconnect_interval`.
+
+L'add-on utilise automatiquement le broker MQTT configuré dans Home
+Assistant lorsque le Supervisor le fournit. Pour utiliser un autre broker,
+renseignez `mqtt_host` dans les options de l'add-on : cela sélectionne les
+paramètres manuels `mqtt_port` (1883 par défaut) et, si nécessaire,
+`mqtt_username` et `mqtt_password`. L'intégration MQTT de Home Assistant
+doit utiliser le même broker avec la découverte activée. L'add-on publie
+des messages retained de découverte,
+d'état et de disponibilité : l'entité et sa dernière valeur sont ainsi
+conservées après un redémarrage de Core. L'entité peut être renommée et
+personnalisée depuis l'interface Home Assistant. Les publications MQTT
+réussies sont journalisées avec leur sujet dans le journal de l'add-on ; les
+identifiants et le contenu des messages ne sont pas journalisés.
 
 ## Plusieurs enceintes
 

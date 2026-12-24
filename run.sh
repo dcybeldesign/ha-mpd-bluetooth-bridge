@@ -76,6 +76,54 @@ RENDERER_INITIAL_DB=$(awk -v v="${RENDERER_VOLUME}" 'BEGIN { printf "%.2f", (v -
 # default_volume (70 par défaut) aurait rendu tout le monde nettement moins
 # fort après la mise à jour.
 
+# Les paramètres manuels sont utilisés si mqtt_host est défini ; sinon, on
+# reprend ceux du broker MQTT configuré dans Home Assistant, s'il existe.
+# Les messages retained permettent à Home Assistant de recréer le capteur
+# après un redémarrage de Core.
+MQTT_HOST=$(bashio::config 'mqtt_host')
+MQTT_PORT=$(bashio::config 'mqtt_port')
+MQTT_USERNAME=$(bashio::config 'mqtt_username')
+MQTT_PASSWORD=$(bashio::config 'mqtt_password')
+MQTT_WARNING_EMITTED=0
+if [[ "${MQTT_HOST}" == "null" ]]; then MQTT_HOST=""; fi
+if ! bashio::var.has_value "${MQTT_HOST}" && bashio::services.available 'mqtt'; then
+    MQTT_HOST=$(bashio::services mqtt "host")
+    MQTT_PORT=$(bashio::services mqtt "port")
+    MQTT_USERNAME=$(bashio::services mqtt "username")
+    MQTT_PASSWORD=$(bashio::services mqtt "password")
+fi
+if [[ "${MQTT_HOST}" == "null" ]]; then MQTT_HOST=""; fi
+if [[ "${MQTT_PORT}" == "null" ]] || ! bashio::var.has_value "${MQTT_PORT}"; then MQTT_PORT=1883; fi
+if [[ "${MQTT_USERNAME}" == "null" ]]; then MQTT_USERNAME=""; fi
+if [[ "${MQTT_PASSWORD}" == "null" ]]; then MQTT_PASSWORD=""; fi
+
+mqtt_publish() {
+    local topic="$1" payload="$2"
+    if ! bashio::var.has_value "${MQTT_HOST}"; then
+        if [ "${MQTT_WARNING_EMITTED}" -eq 0 ]; then
+            bashio::log.warning "Battery entity not published: configure an MQTT broker in the add-on options."
+            MQTT_WARNING_EMITTED=1
+        fi
+        return 1
+    fi
+    local -a args=(-h "${MQTT_HOST}" -p "${MQTT_PORT}"
+        -t "${topic}" -m "${payload}" -r)
+    if bashio::var.has_value "${MQTT_USERNAME}"; then
+        args+=(-u "${MQTT_USERNAME}")
+    fi
+    if bashio::var.has_value "${MQTT_PASSWORD}"; then
+        args+=(-P "${MQTT_PASSWORD}")
+    fi
+    if ! mosquitto_pub "${args[@]}" >/dev/null 2>&1; then
+        if [ "${MQTT_WARNING_EMITTED}" -eq 0 ]; then
+            bashio::log.warning "Failed to publish the battery sensor to MQTT; check the configured broker and credentials."
+            MQTT_WARNING_EMITTED=1
+        fi
+        return 1
+    fi
+    bashio::log.info "Published MQTT message to ${topic}."
+}
+
 # --- 1ter. Page d'appairage Bluetooth (ingress, 2.4.0) ---
 # Petit serveur web (httpd de busybox-extras) qui sert la page ouverte
 # depuis le panneau "Bluetooth Audio" de Home Assistant (voir webui/) :
@@ -358,6 +406,107 @@ for i in "${!SPEAKERS_MAC[@]}"; do
     ensure_audio_sink "$(sink_for_mac "${SPEAKERS_MAC[i]}")" "$(card_for_mac "${SPEAKERS_MAC[i]}")"
 done
 
+# --- 4ter. Batterie Bluetooth vers un capteur Home Assistant ---
+# BlueZ expose Battery1 comme une propriété « Battery Percentage » dans
+# `bluetoothctl info`. Tous les appareils ne proposent pas cette propriété ;
+# aucune entité n'est créée pour eux. Pour les appareils compatibles, on
+# publie un capteur via la découverte MQTT de Home Assistant.
+# L'identifiant repose sur la MAC, pas sur le nom affiché : renommer une
+# enceinte ne recrée donc pas son entité.
+battery_entity_id() {
+    local mac_hex
+    mac_hex=$(echo -n "${1^^}" | tr -cd '0-9A-Fa-f' | tr 'A-F' 'a-f')
+    echo "sensor.bluetooth_${mac_hex}_battery"
+}
+
+battery_mqtt_id() {
+    echo -n "${1^^}" | tr -cd '0-9A-Fa-f' | tr 'A-F' 'a-f'
+}
+
+battery_percent() {
+    local mac="$1" info=""
+    if [ $# -ge 2 ]; then
+        info="$2"
+    else
+        info=$(bluetoothctl info "${mac}" 2>/dev/null) || true
+    fi
+    awk '
+        /^[[:space:]]*Battery Percentage:/ {
+            line = $0
+            sub(/^[[:space:]]*Battery Percentage:[[:space:]]*/, "", line)
+            if (line ~ /\([0-9]+\)/) {
+                sub(/^.*\(/, "", line)
+                sub(/\).*$/, "", line)
+            } else {
+                sub(/[^0-9].*$/, "", line)
+            }
+            value = line + 0
+            if (line ~ /^[0-9]+$/ && value >= 0 && value <= 100) {
+                print value
+                exit
+            }
+        }
+    ' <<<"${info}"
+}
+
+publish_battery_availability() {
+    local mac="$1" availability="$2"
+    local mac_hex availability_topic
+    mac_hex=$(battery_mqtt_id "${mac}")
+    availability_topic="bluetooth_audio_bridge/${mac_hex}/battery/availability"
+    mqtt_publish "${availability_topic}" "${availability}"
+}
+
+publish_battery_state() {
+    local mac="$1" name="$2" state="$3"
+    local mac_hex mqtt_id state_topic discovery_topic availability_topic
+    local discovery_payload availability expire_after
+    mac_hex=$(battery_mqtt_id "${mac}")
+    mqtt_id="bluetooth_audio_bridge_${mac_hex}_battery"
+    state_topic="bluetooth_audio_bridge/${mac_hex}/battery/state"
+    availability_topic="bluetooth_audio_bridge/${mac_hex}/battery/availability"
+    discovery_topic="homeassistant/sensor/${mqtt_id}/config"
+    expire_after=$((RECONNECT_INTERVAL * 3))
+    availability="offline"
+    if [[ "${state}" =~ ^[0-9]+$ ]]; then availability="online"; fi
+
+    discovery_payload=$(jq -cn \
+        --arg name "Battery" \
+        --arg unique_id "${mqtt_id}" \
+        --arg entity_id "$(battery_entity_id "${mac}")" \
+        --arg state_topic "${state_topic}" \
+        --arg availability_topic "${availability_topic}" \
+        --argjson expire_after "${expire_after}" \
+        --arg device_id "bluetooth_audio_bridge_${mac_hex}" \
+        --arg mac "${mac}" \
+        --arg device_name "${name}" \
+        '{name: $name,
+          unique_id: $unique_id,
+          default_entity_id: $entity_id,
+          state_topic: $state_topic,
+          availability_topic: $availability_topic,
+          device_class: "battery",
+          state_class: "measurement",
+          unit_of_measurement: "%",
+          expire_after: $expire_after,
+          device: {
+            identifiers: [$device_id],
+            name: $device_name,
+            connections: [["bluetooth", $mac]]
+          }}') || {
+        bashio::log.error "Failed to build MQTT discovery configuration for ${name}."
+        return 1
+    }
+
+    if ! mqtt_publish "${discovery_topic}" "${discovery_payload}" ||
+        ! publish_battery_availability "${mac}" "${availability}"; then
+        return 1
+    fi
+    if [[ "${state}" =~ ^[0-9]+$ ]]; then
+        mqtt_publish "${state_topic}" "${state}"
+    fi
+}
+
 # --- 5. Boucle de surveillance Bluetooth (tourne en tâche de fond) ---
 # Vérifie périodiquement (intervalle configurable, voir RECONNECT_INTERVAL)
 # si l'enceinte est toujours connectée ; si elle ne l'est plus (mise en
@@ -372,6 +521,7 @@ done
 monitor_speaker() {
     local mac="$1" name="$2" sink="$3" card="$4" uuid="$5" port="$6"
     local info renderer_pid="" sink_present=0 sink_lost=0
+    local battery_initialized=0
     # renderer_pid est une variable LOCALE à cette fonction : chaque appel de
     # monitor_speaker tourne dans son propre processus (le "&" au moment de
     # l'appel, plus bas), donc le renderer_pid d'une enceinte ne peut pas se
@@ -379,9 +529,29 @@ monitor_speaker() {
     # même partout.
 
     is_connected() {
-        local i
-        i=$(bluetoothctl info "${mac}" 2>/dev/null) || true
-        grep -q "Connected: yes" <<<"${i}"
+        local info
+        info=$(bluetoothctl info "${mac}" 2>/dev/null) || true
+        grep -q "Connected: yes" <<<"${info}"
+    }
+
+    refresh_battery() {
+        local battery_file="/tmp/btui/battery/${mac}"
+        local battery
+        if is_connected; then
+            battery=$(battery_percent "${mac}")
+        else
+            battery=""
+        fi
+        if [[ "${battery}" =~ ^[0-9]+$ ]] && ((battery >= 0 && battery <= 100)); then
+            mkdir -p "/tmp/btui/battery" 2>/dev/null || true
+            printf '%s\n' "${battery}" >"${battery_file}" 2>/dev/null || true
+            publish_battery_state "${mac}" "${name}" "${battery}" || true
+        elif [ -f "${battery_file}" ]; then
+            publish_battery_state "${mac}" "${name}" unavailable || true
+        elif [ "${battery_initialized}" -eq 0 ]; then
+            publish_battery_availability "${mac}" offline || true
+        fi
+        battery_initialized=1
     }
 
     # Pause demandée depuis la page d'appairage (GitHub issue #8) : un fichier
@@ -525,6 +695,7 @@ monitor_speaker() {
     else
         bashio::log.warning "${name} not connected at startup, DLNA renderer not started yet." || true
     fi
+    refresh_battery
 
     # Contrôles rapides (2.5.2, GitHub issue #13), toutes les WATCH_TICK
     # secondes, entre deux passages lents (toutes les RECONNECT_INTERVAL
@@ -590,6 +761,7 @@ monitor_speaker() {
         # du sink PulseAudio qui n'existe plus tant que l'enceinte est lâchée.
         if is_paused; then
             stop_renderer
+            refresh_battery
             continue
         fi
         # Sortie capturée puis cherchée (2.4.0, voir ensure_audio_sink) : le
@@ -616,6 +788,7 @@ monitor_speaker() {
         # le profil PulseAudio peut rester bloqué sur "off" alors que
         # Bluetooth se dit déjà connecté depuis un moment (voir 4bis).
         ensure_audio_sink "${sink}" "${card}"
+        refresh_battery
     done
 }
 for i in "${!SPEAKERS_MAC[@]}"; do

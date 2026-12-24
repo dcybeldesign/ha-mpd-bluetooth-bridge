@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.5.5
+- The pairing page now shows a Bluetooth-connected icon for connected
+  speakers and a Bluetooth-off icon when they are disconnected or paused.
+- Bluetooth battery data is published as MQTT discovery entities for devices
+  that expose BlueZ's `Battery1` service. Entities are registered in Home
+  Assistant, can be renamed in the UI, and are also shown on the pairing page.
+  Devices that do not report a battery percentage are left unchanged.
+- Existing battery sensors become unavailable while a speaker is disconnected
+  or paused, when no reading is available at add-on startup, and when updates
+  stop for three polling intervals. The add-on uses the Home Assistant
+  Supervisor MQTT service automatically when available; manual broker
+  settings remain available for an external broker.
+- Successful MQTT publishes are logged by topic, without credentials or
+  payloads. Discovery, state, and availability messages are retained.
+- Battery parsing handles formats such as `0x50 (80)` and rejects
+  out-of-range values.
+- Fixed MQTT discovery failing for Bluetooth battery sensors. The
+  availability topic is now included in the discovery configuration.
+
 ## 2.5.4
 - When a speaker is switched off, its music is now cut within a fraction of a
   second instead of playing on another speaker for a few seconds. The add-on

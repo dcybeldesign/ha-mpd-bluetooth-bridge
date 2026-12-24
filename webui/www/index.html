@@ -72,7 +72,10 @@
   }
   .item:first-child { border-top: 0; }
   .who { min-width: 0; }
-  .name { font-weight: 500; overflow-wrap: anywhere; }
+  .name { display: flex; align-items: center; gap: 8px; font-weight: 500; overflow-wrap: anywhere; }
+  .name > span:not(.badge):not(.device-icon) { min-width: 0; overflow-wrap: anywhere; }
+  .device-icon { flex: none; width: 1.5em; text-align: center; font-size: 1.1em; }
+  .device-icon svg { width: 1em; height: 1em; display: block; }
   .mac { font: 13px ui-monospace, Menlo, Consolas, monospace; color: var(--muted); }
   .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
   .badge { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--off-bg); color: var(--off); }
@@ -185,6 +188,7 @@ const TRANSLATIONS = {
     'Not trusted': 'Pas de confiance',
     'Connected': 'Connectée',
     'Disconnected': 'Déconnectée',
+    'Battery {n}%': 'Batterie {n}%',
     'Primary': 'Principale',
     'Extra': 'Supplémentaire',
     'Pair': 'Appairer',
@@ -366,12 +370,64 @@ function button(label, className, disabled, onclick) {
   return el('button', { type: 'button', class: className, disabled, onclick }, label);
 }
 
+function deviceIcon(device) {
+  const bluetoothConnected = Boolean(device.connected) && !device.paused;
+  const bluetoothLabel = bluetoothConnected
+    ? t('Connected')
+    : device.paused
+      ? t('Paused')
+      : t('Disconnected');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+
+  const mark = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  mark.setAttribute('d', 'M12 2v20l7-7-7-5 7-5-7-3z');
+  mark.setAttribute('fill', 'none');
+  mark.setAttribute('stroke', 'currentColor');
+  mark.setAttribute('stroke-width', '1.8');
+  mark.setAttribute('stroke-linecap', 'round');
+  mark.setAttribute('stroke-linejoin', 'round');
+  svg.append(mark);
+
+  if (!bluetoothConnected) {
+    const off = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    off.setAttribute('d', 'M4 4l16 16');
+    off.setAttribute('fill', 'none');
+    off.setAttribute('stroke', 'currentColor');
+    off.setAttribute('stroke-width', '1.8');
+    off.setAttribute('stroke-linecap', 'round');
+    svg.append(off);
+  } else {
+    const left = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    left.setAttribute('d', 'M5 8l7 4-7 4');
+    left.setAttribute('fill', 'none');
+    left.setAttribute('stroke', 'currentColor');
+    left.setAttribute('stroke-width', '1.8');
+    left.setAttribute('stroke-linecap', 'round');
+    left.setAttribute('stroke-linejoin', 'round');
+    svg.append(left);
+  }
+
+  return el('span', {
+    class: 'device-icon',
+    role: 'img',
+    'aria-label': bluetoothLabel,
+    title: bluetoothLabel
+  }, svg);
+}
+
 function badges(device) {
   const badge = (on, yes, no) => el('span', { class: on ? 'badge on' : 'badge' }, t(on ? yes : no));
-  return el('div', { class: 'badges' },
+  const items = [
     badge(device.paired, 'Paired', 'Not paired'),
     badge(device.trusted, 'Trusted', 'Not trusted'),
-    badge(device.connected, 'Connected', 'Disconnected'));
+    badge(device.connected, 'Connected', 'Disconnected')];
+  if (Number.isInteger(device.battery) && device.battery >= 0 && device.battery <= 100) {
+    items.push(el('span', { class: 'badge role' }, t('Battery {n}%', { n: device.battery })));
+  }
+  return el('div', { class: 'badges' }, ...items);
 }
 
 async function request(url, options = {}) {
@@ -405,7 +461,7 @@ async function refresh() {
   }
   render();
   const fast = restartingSince || pending || (state && state.busy);
-  timer = setTimeout(refresh, fast ? 2000 : document.hidden ? 30000 : 10000);
+  timer = setTimeout(refresh, fast ? 2000 : 10000);
 }
 
 async function act(payload) {
@@ -576,7 +632,8 @@ function renderSpeakers(locked) {
     list.append(el('li', { class: 'item' },
       el('div', { class: 'who' },
         el('div', { class: 'name' },
-          speaker.name || speaker.device_name || speaker.mac, ' ',
+          deviceIcon(speaker), el('span', {}, speaker.name || speaker.device_name || speaker.mac),
+          ' ',
           el('span', { class: 'badge role' }, t(speaker.role === 'primary' ? 'Primary' : 'Extra'))),
         el('div', { class: 'mac' }, speaker.mac),
         badges(speaker),
@@ -624,7 +681,7 @@ function renderDevices(locked) {
     const role = conf && el('span', { class: 'badge role' }, t(conf.role === 'primary' ? 'Primary' : 'Extra'));
     list.append(el('li', { class: 'item' },
       el('div', { class: 'who' },
-        el('div', { class: 'name' }, device.name || device.mac, ' ', role),
+        el('div', { class: 'name' }, deviceIcon(device), el('span', {}, device.name || device.mac), role),
         el('div', { class: 'mac' }, device.mac),
         badges(device)),
       el('div', { class: 'actions' },

@@ -44,9 +44,9 @@ original MPD bridge available as an optional second output.
   the add-on's own configuration through the Supervisor API. It can
   also forget a speaker, or pause one so another device can use it, see
   [Letting another device use a speaker](#letting-another-device-use-a-speaker-pause).
-- A background loop checks the Bluetooth connection every
-  `reconnect_interval` seconds (default 30s) and reconnects automatically
-  if the speaker drops (sleep mode, out of range, etc.).
+- Each speaker has quick Bluetooth and audio-stream checks every 3 seconds.
+  The slower maintenance cycle (including battery updates and reconnection
+  attempts) runs every `reconnect_interval` seconds (default 30s).
 - Both outputs share the same PulseAudio sink and can run simultaneously;
   PulseAudio mixes multiple clients on one sink natively.
 
@@ -239,7 +239,7 @@ with this repository's URL pre-filled, just confirm to add it.
 |---|---|---|
 | `bluetooth_mac` | MAC address of the primary Bluetooth speaker (format `AA:BB:CC:DD:EE:FF`). Filled in automatically when you pick a speaker on the pairing page; leave empty on a first install to start in setup mode (pairing page only). | *(empty)* |
 | `speaker_name` | Cosmetic label for the outputs (MPD and the `media_player` friendly name). | `Bluetooth Speaker` |
-| `reconnect_interval` | Seconds between Bluetooth connection checks (10-300). | `30` |
+| `reconnect_interval` | Seconds between slower maintenance cycles, including reconnect attempts and battery updates (10-300). Quick connection and stream checks still run every 3 seconds. | `30` |
 | `enable_mpd` | Whether to start the MPD server. The Bluetooth connection and the native `media_player` are unaffected either way; turn this off if you only want the native `media_player` output and don't use Music Assistant. | `true` |
 | `default_volume` | Volume (%) automatically restored if the speaker's PulseAudio sink is ever found muted or at 0% (otherwise stays silent indefinitely, even across reboots). Never overrides a volume you've deliberately set as long as it isn't 0%. | `70` |
 | `renderer_volume` | Volume level (as shown by the volume slider of the `media_player` in Home Assistant) each speaker's `media_player` starts at, every time the add-on starts or the speaker reconnects. `100` keeps the previous behavior (it used to start at 100 every time). Not the same as `default_volume`, which only concerns the speaker's PulseAudio sink. | `100` |
@@ -264,6 +264,35 @@ The entity reflects the speaker's actual Bluetooth connection: it goes
 only applies to this native `media_player`; the optional MPD output
 doesn't have an equivalent, since MPD is the add-on's main process and
 can't be stopped and restarted the same way.
+
+### Battery percentage
+
+When BlueZ reports a `Battery1` percentage, the add-on publishes an MQTT
+discovery sensor for each compatible configured speaker. It appears as a
+registered entity under **Settings → Devices & services → Entities**, with a
+stable entity ID derived from the speaker MAC address, for example
+`sensor.bluetooth_aabbccddeeff_battery`. It uses the standard `battery`
+device class, a `%` unit and a measurement state class. The current value is
+also displayed in the pairing page.
+
+Not every Bluetooth speaker exposes battery data. If an accessory does not
+publish `Battery1`, no battery state is published. Once published, it
+becomes unavailable when that speaker disconnects or is paused and returns
+to its reported percentage after reconnection. Existing sensors are marked
+unavailable at add-on startup if there is no reading, and if updates stop for
+three `reconnect_interval` cycles.
+
+The add-on uses the MQTT broker configured in Home Assistant automatically
+when the Supervisor provides one. To use a different broker, set `mqtt_host`
+in the add-on options; this selects the manual `mqtt_port` (1883 by default)
+and optional `mqtt_username` and `mqtt_password` settings. The Home Assistant
+MQTT integration must be connected to the same broker and have discovery
+enabled. The add-on publishes retained discovery, availability and state
+messages, so the entity and last known value survive a Home Assistant Core
+restart while availability reflects the speaker's current state. The entity
+can be renamed or customized from the
+Home Assistant UI. Successful MQTT publishes are logged by topic in the
+add-on log; credentials and message payloads are not logged.
 
 ## Multiple speakers
 

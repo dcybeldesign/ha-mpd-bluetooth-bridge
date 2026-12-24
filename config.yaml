@@ -14,9 +14,10 @@ name: "Bluetooth Audio Bridge"
 # Ancien nom : "Bluetooth Speaker MPD Bridge" (ancien nom encore avant :
 # "MPD JBL Bridge").
 
-version: "2.5.4"
+version: "2.5.5"
 # Version de l'add-on. À incrémenter à chaque modification si on veut
 # que le Supervisor propose une "mise à jour" plus tard.
+# Correctif de la découverte MQTT batterie inclus en 2.5.5 (voir CHANGELOG).
 # Bump en 2.0.0 : changement de nom/slug (rupture de compatibilité pour
 # quiconque avait déjà installé la v1 sous l'ancien slug "mpd_jbl_bridge").
 # Bump en 2.0.1 : correctif du profil audio PulseAudio (voir CHANGELOG).
@@ -134,6 +135,12 @@ host_network: true
 # la table "ports" ci-dessous devient purement documentaire (host_network
 # expose déjà tous les ports du conteneur tels quels, sans mapping Docker).
 
+services:
+  - mqtt:want
+# Le broker MQTT configuré dans Home Assistant est utilisé automatiquement
+# s'il est disponible. `want` garde le broker facultatif ; mqtt_host permet
+# toujours de remplacer ses paramètres par ceux d'un broker externe.
+
 ports:
   6600/tcp: 6600
   # MPD écoute par défaut sur le port 6600 (protocole texte MPD).
@@ -183,6 +190,10 @@ options:
   default_volume: 70
   renderer_volume: 100
   extra_speakers: []
+  mqtt_host: ""
+  mqtt_port: 1883
+  mqtt_username: ""
+  mqtt_password: ""
   # bluetooth_mac vide par défaut : depuis 2.4.0, c'est le point de départ
   # normal d'une première installation (mode configuration, voir schema
   # ci-dessous). L'enceinte est ensuite choisie depuis la page
@@ -197,6 +208,9 @@ options:
   # additif, aucune installation existante n'est affectée tant que ce champ
   # n'est pas rempli — bluetooth_mac/speaker_name restent la "première"
   # enceinte, exactement comme avant.
+  # mqtt_host vide utilise automatiquement le broker fourni par le Supervisor
+  # (si disponible). Renseigner mqtt_host sélectionne les paramètres manuels
+  # ci-dessous, pour utiliser un broker externe.
 
 schema:
   bluetooth_mac: "match(^(([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2})?$)?"
@@ -261,3 +275,16 @@ schema:
   # distincts, seul le chemin natif (gmediarender) se prête bien au
   # multi-enceintes tel que demandé (voir vault du projet, section
   # "Multi-enceintes").
+
+  mqtt_host: "str?"
+  # Hôte ou adresse IP d'un broker MQTT externe. Laisser vide pour utiliser
+  # automatiquement le broker fourni par le Supervisor, s'il est disponible.
+
+  mqtt_port: "int(1,65535)"
+  # Port manuel du broker, utilisé avec mqtt_host (1883 par défaut).
+
+  mqtt_username: "str?"
+  # Identifiants manuels du broker, utilisés avec mqtt_host.
+
+  mqtt_password: "password?"
+  # Mot de passe manuel du broker, utilisé avec mqtt_host.
