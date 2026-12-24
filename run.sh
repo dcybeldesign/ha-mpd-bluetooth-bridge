@@ -459,11 +459,12 @@ publish_battery_availability() {
 
 publish_battery_state() {
     local mac="$1" name="$2" state="$3"
-    local mac_hex mqtt_id state_topic discovery_topic
+    local mac_hex mqtt_id state_topic discovery_topic availability_topic
     local discovery_payload availability expire_after
     mac_hex=$(battery_mqtt_id "${mac}")
     mqtt_id="bluetooth_audio_bridge_${mac_hex}_battery"
     state_topic="bluetooth_audio_bridge/${mac_hex}/battery/state"
+    availability_topic="bluetooth_audio_bridge/${mac_hex}/battery/availability"
     discovery_topic="homeassistant/sensor/${mqtt_id}/config"
     expire_after=$((RECONNECT_INTERVAL * 3))
     availability="offline"

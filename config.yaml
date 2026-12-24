@@ -17,8 +17,7 @@ name: "Bluetooth Audio Bridge"
 version: "2.5.5"
 # Version de l'add-on. À incrémenter à chaque modification si on veut
 # que le Supervisor propose une "mise à jour" plus tard.
-# Les modifications batterie MQTT non publiées de 2.5.5 à 2.5.7 sont
-# regroupées en 2.5.5 (voir CHANGELOG).
+# Correctif de la découverte MQTT batterie inclus en 2.5.5 (voir CHANGELOG).
 # Bump en 2.0.0 : changement de nom/slug (rupture de compatibilité pour
 # quiconque avait déjà installé la v1 sous l'ancien slug "mpd_jbl_bridge").
 # Bump en 2.0.1 : correctif du profil audio PulseAudio (voir CHANGELOG).
