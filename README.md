@@ -47,6 +47,9 @@ original MPD bridge available as an optional second output.
 - Each speaker has quick Bluetooth and audio-stream checks every 3 seconds.
   The slower maintenance cycle (including battery updates and reconnection
   attempts) runs every `reconnect_interval` seconds (default 30s).
+- Bluetooth status responses are briefly cached to avoid redundant queries.
+  The pairing page polls approximately every 10 seconds while visible and
+  every 30 seconds while hidden, then refreshes immediately when visible again.
 - Both outputs share the same PulseAudio sink and can run simultaneously;
   PulseAudio mixes multiple clients on one sink natively.
 
