@@ -30,9 +30,6 @@ BTUI_DEVICES_FILE="${BTUI_STATE_DIR}/devices.json"
 BTUI_SESSION_LOG="${BTUI_STATE_DIR}/bluetoothctl.log"
 BTUI_LOCK_DIR="${BTUI_STATE_DIR}/lock"
 BTUI_PAUSE_DIR="${BTUI_STATE_DIR}/paused"
-BTUI_INFO_CACHE_DIR="${BTUI_STATE_DIR}/info"
-BTUI_INFO_CACHE_GENERATION="${BTUI_STATE_DIR}/info-generation"
-BTUI_INFO_CACHE_TTL=2
 # Un fichier par enceinte en pause (nom = adresse MAC en majuscules), dont le
 # contenu est l'heure de fin en secondes epoch, ou 0 pour "jusqu'à la reprise
 # manuelle". Lu par la boucle de surveillance de run.sh (monitor_speaker, qui
@@ -123,55 +120,6 @@ valid_mac() {
 
 bt_info() {
     bluetoothctl info "$1" 2>/dev/null || true
-}
-
-# bt_info_cached <mac> — état BlueZ courtement mis en cache pour les
-# consultations répétées de status.cgi. Les commandes bluetoothctl sont
-# relativement coûteuses sur le Raspberry Pi ; réutiliser leur sortie pendant
-# deux secondes évite de les lancer plusieurs fois pour une seule actualisation
-# de la page. Les actions utilisent bt_info directement et invalident le cache.
-bt_info_cached() {
-    local mac="$1" cache expires now tmp generation generation_now info cached_generation
-    mkdir -p "${BTUI_STATE_DIR}"
-    generation=$(cat "${BTUI_INFO_CACHE_GENERATION}" 2>/dev/null) || generation=0
-    [[ "${generation}" =~ ^[0-9]+$ ]] || generation=0
-    cache="${BTUI_INFO_CACHE_DIR}/$(printf '%s' "${mac^^}" | tr -cd '0-9A-F' | tr 'A-F' 'a-f')"
-    mkdir -p "${BTUI_INFO_CACHE_DIR}"
-    now=$(date +%s)
-    if [ -s "${cache}" ]; then
-        cached_generation=$(sed -n '1p' "${cache}" 2>/dev/null) || cached_generation=""
-        expires=$(sed -n '2p' "${cache}" 2>/dev/null) || expires=""
-        if [[ "${cached_generation}" =~ ^[0-9]+$ ]] && [ "${cached_generation}" = "${generation}" ] &&
-            [[ "${expires}" =~ ^[0-9]+$ ]] && ((expires > now)); then
-            generation_now=$(cat "${BTUI_INFO_CACHE_GENERATION}" 2>/dev/null) || generation_now=0
-            if [ "${generation_now}" = "${generation}" ]; then
-                sed '1,2d' "${cache}" 2>/dev/null || true
-                return
-            fi
-        fi
-    fi
-    expires=$((now + BTUI_INFO_CACHE_TTL))
-    info=$(bt_info "${mac}")
-    generation_now=$(cat "${BTUI_INFO_CACHE_GENERATION}" 2>/dev/null) || generation_now=0
-    tmp="${cache}.$$.tmp"
-    if [ "${generation_now}" = "${generation}" ]; then
-        {
-            printf '%s\n' "${generation}"
-            printf '%s\n' "${expires}"
-            printf '%s\n' "${info}"
-        } >"${tmp}" 2>/dev/null && mv -f "${tmp}" "${cache}" 2>/dev/null || true
-    fi
-    printf '%s\n' "${info}"
-}
-
-bt_info_cache_clear() {
-    local tmp generation
-    mkdir -p "${BTUI_STATE_DIR}"
-    generation=$(cat "${BTUI_INFO_CACHE_GENERATION}" 2>/dev/null) || generation=0
-    [[ "${generation}" =~ ^[0-9]+$ ]] || generation=0
-    tmp="${BTUI_INFO_CACHE_GENERATION}.$$.tmp"
-    printf '%s\n' "$((generation + 1))" >"${tmp}" && mv -f "${tmp}" "${BTUI_INFO_CACHE_GENERATION}"
-    rm -rf "${BTUI_INFO_CACHE_DIR}"
 }
 
 # info_flag <sortie de bt_info> <Propriété> — affiche true/false.
@@ -283,7 +231,7 @@ bt_devices_json() {
         if [ -z "${name}" ] || [ "${name}" = "${mac//:/-}" ]; then
             continue
         fi
-        info=$(bt_info_cached "${mac}")
+        info=$(bt_info "${mac}")
         if grep -qE '^[[:space:]]*(Class:|UUID: Audio Sink|Icon: audio-|Paired: yes)' <<<"${info}"; then
             devices+=("$(bt_device_json "${mac}" "${info}")")
         fi
@@ -299,7 +247,6 @@ bt_devices_json() {
 # dernier résultat de scan, après un appairage ou un "forget".
 devices_update() {
     local entry tmp="${BTUI_DEVICES_FILE}.$$.tmp"
-    bt_info_cache_clear
     entry=$(bt_device_json "$1")
     [ -s "${BTUI_DEVICES_FILE}" ] || echo '[]' >"${BTUI_DEVICES_FILE}"
     jq -c --argjson entry "${entry}" \
@@ -464,7 +411,6 @@ job_start() {
 
 job_scan() {
     local count
-    bt_info_cache_clear
     job_set running "Scanning for ${BTUI_SCAN_SECONDS} seconds... Keep your speaker in pairing mode."
     bt_scan_session "${BTUI_SCAN_SECONDS}"
     job_set running "Reading scan results..."

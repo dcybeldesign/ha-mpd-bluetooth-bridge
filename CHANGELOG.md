@@ -1,15 +1,5 @@
 # Changelog
 
-## 2.5.6-beta
-- Reduced redundant Bluetooth status queries by briefly caching BlueZ
-  responses for the pairing page and each speaker monitor. The cache is
-  short-lived (about two seconds); pairing actions invalidate the page cache,
-  and sink-removal events remain event-driven.
-- The pairing page now polls less often while its tab is hidden and refreshes
-  immediately when the tab becomes visible again.
-- The source build of `gmrender-resurrect` now uses available CPU cores for
-  parallel compilation.
-
 ## 2.5.5
 - The pairing page now shows a Bluetooth-connected icon for connected
   speakers and a Bluetooth-off icon when they are disconnected or paused.
