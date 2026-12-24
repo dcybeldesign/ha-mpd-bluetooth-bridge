@@ -48,10 +48,15 @@ sortie secondaire optionnelle.
   enceinte, ou d'en mettre une en pause pour qu'un autre appareil
   l'utilise, voir
   [Laisser un autre appareil utiliser une enceinte](#laisser-un-autre-appareil-utiliser-une-enceinte-pause).
-- Une boucle de fond vérifie la connexion Bluetooth toutes les
-  `reconnect_interval` secondes (30s par défaut) et reconnecte
-  automatiquement l'enceinte si elle se déconnecte (mise en veille, hors
-  de portée...).
+- Chaque enceinte fait l'objet de vérifications rapides de la connexion
+  Bluetooth et du flux audio toutes les 3 secondes. Le cycle de maintenance
+  plus lent (dont les mises à jour de batterie et les tentatives de
+  reconnexion) s'exécute toutes les `reconnect_interval` secondes (30s par
+  défaut).
+- Les réponses d'état Bluetooth sont brièvement mises en cache pour éviter
+  les requêtes redondantes. La page d'appairage s'actualise toutes les
+  environ toutes les 10 secondes au premier plan et toutes les 30 secondes
+  lorsqu'elle est masquée, puis s'actualise dès qu'elle redevient visible.
 - Les deux sorties partagent le même sink PulseAudio et peuvent tourner
   simultanément ; PulseAudio mixe nativement plusieurs clients sur un
   seul sink.
@@ -266,7 +271,7 @@ qu'à confirmer l'ajout.
 |---|---|---|
 | `bluetooth_mac` | Adresse MAC de l'enceinte Bluetooth principale (format `AA:BB:CC:DD:EE:FF`). Remplie automatiquement quand vous choisissez une enceinte sur la page d'appairage ; laissez-la vide lors d'une première installation pour démarrer en mode configuration (page d'appairage uniquement). | *(vide)* |
 | `speaker_name` | Nom cosmétique des sorties (MPD et le nom affiché du `media_player`). | `Bluetooth Speaker` |
-| `reconnect_interval` | Secondes entre deux vérifications de la connexion Bluetooth (10-300). | `30` |
+| `reconnect_interval` | Secondes entre les cycles de maintenance plus lents, dont les tentatives de reconnexion et les mises à jour de batterie (10-300). Les vérifications rapides de connexion et du flux continuent toutes les 3 secondes. | `30` |
 | `enable_mpd` | Démarre ou non le serveur MPD. La connexion Bluetooth et le `media_player` natif ne sont pas affectés dans un cas comme dans l'autre ; désactivez cette option si vous ne voulez que le `media_player` natif et n'utilisez pas Music Assistant. | `true` |
 | `default_volume` | Volume (%) restauré automatiquement si le sink PulseAudio de l'enceinte est détecté muet ou à 0% (sinon reste silencieux indéfiniment, y compris après un redémarrage). N'écrase jamais un volume que vous avez choisi tant qu'il n'est pas à 0%. | `70` |
 | `renderer_volume` | Niveau de volume (tel qu'affiché par le curseur du `media_player` dans Home Assistant) auquel le `media_player` de chaque enceinte démarre, à chaque démarrage de l'add-on ou reconnexion de l'enceinte. `100` garde l'ancien comportement (il repartait toujours à 100). À ne pas confondre avec `default_volume`, qui ne concerne que le sink PulseAudio de l'enceinte. | `100` |
