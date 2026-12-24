@@ -47,9 +47,6 @@ original MPD bridge available as an optional second output.
 - Each speaker has quick Bluetooth and audio-stream checks every 3 seconds.
   The slower maintenance cycle (including battery updates and reconnection
   attempts) runs every `reconnect_interval` seconds (default 30s).
-- Bluetooth status responses are briefly cached to avoid redundant queries.
-  The pairing page polls approximately every 10 seconds while visible and
-  every 30 seconds while hidden, then refreshes immediately when visible again.
 - Both outputs share the same PulseAudio sink and can run simultaneously;
   PulseAudio mixes multiple clients on one sink natively.
 
@@ -281,15 +278,19 @@ also displayed in the pairing page.
 Not every Bluetooth speaker exposes battery data. If an accessory does not
 publish `Battery1`, no battery state is published. Once published, it
 becomes unavailable when that speaker disconnects or is paused and returns
-to its reported percentage after reconnection. Battery values are refreshed
-on the normal `reconnect_interval` polling cycle.
+to its reported percentage after reconnection. Existing sensors are marked
+unavailable at add-on startup if there is no reading, and if updates stop for
+three `reconnect_interval` cycles.
 
-Configure an MQTT broker in the add-on options (`mqtt_host`, `mqtt_port`,
-and, if needed, `mqtt_username` and `mqtt_password`). The Home Assistant
+The add-on uses the MQTT broker configured in Home Assistant automatically
+when the Supervisor provides one. To use a different broker, set `mqtt_host`
+in the add-on options; this selects the manual `mqtt_port` (1883 by default)
+and optional `mqtt_username` and `mqtt_password` settings. The Home Assistant
 MQTT integration must be connected to the same broker and have discovery
 enabled. The add-on publishes retained discovery, availability and state
-messages, so the entity and last value remain available after a Home
-Assistant Core restart. The entity can be renamed or customized from the
+messages, so the entity and last known value survive a Home Assistant Core
+restart while availability reflects the speaker's current state. The entity
+can be renamed or customized from the
 Home Assistant UI. Successful MQTT publishes are logged by topic in the
 add-on log; credentials and message payloads are not logged.
 

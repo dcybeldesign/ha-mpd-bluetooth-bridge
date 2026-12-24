@@ -1,47 +1,21 @@
 # Changelog
 
-## 2.5.8
-- Reduced redundant Bluetooth status queries by briefly caching BlueZ
-  responses for the pairing page and each speaker monitor. The cache is
-  short-lived (about two seconds); pairing actions invalidate the page cache,
-  and sink-removal events remain event-driven.
-- The pairing page now polls less often while its tab is hidden and refreshes
-  immediately when the tab becomes visible again.
-- The source build of `gmrender-resurrect` now uses available CPU cores for
-  parallel compilation.
-
-## 2.5.7
-- Successful MQTT battery sensor publishes are logged by topic in the add-on
-  log, without logging credentials or message payloads.
-- Battery sensors now use MQTT discovery and are registered Home Assistant
-  entities, visible under Settings → Devices & services → Entities and
-  configurable from the UI.
-- Configure the MQTT broker host and, if required, port and credentials in
-  the add-on options. Discovery and state messages are retained so entities
-  and values survive Home Assistant Core restarts.
-
-## 2.5.6
-- Improved battery sensor recovery after a Home Assistant Core restart.
-  The add-on now watches availability of the Core states API and republishes
-  cached battery states as soon as Core is available again, instead of
-  waiting for the next Bluetooth polling interval.
-
 ## 2.5.5
 - The pairing page now shows a Bluetooth-connected icon for connected
   speakers and a Bluetooth-off icon when they are disconnected or paused.
-- Added battery reporting for Bluetooth devices that expose BlueZ's
-  `Battery1` service. Each compatible configured speaker gets a
-  `sensor.<mac>_battery` state in Home Assistant with the standard battery
-  device class and percentage unit. The battery is also shown in the
-  pairing page and is unavailable while the speaker is disconnected.
-  It is not a native integration entity: it cannot be renamed from the
-  Home Assistant UI and disappears after a Home Assistant restart until the
-  add-on publishes it again on the next update.
-  Devices that do not report battery percentage are left unchanged.
-  Parsing now handles formats such as `0x50 (80)` and rejects out-of-range
-  values.
-- This uses the add-on's new `homeassistant_api: true` permission to publish
-  battery states through Home Assistant's Core states API.
+- Bluetooth battery data is published as MQTT discovery entities for devices
+  that expose BlueZ's `Battery1` service. Entities are registered in Home
+  Assistant, can be renamed in the UI, and are also shown on the pairing page.
+  Devices that do not report a battery percentage are left unchanged.
+- Existing battery sensors become unavailable while a speaker is disconnected
+  or paused, when no reading is available at add-on startup, and when updates
+  stop for three polling intervals. The add-on uses the Home Assistant
+  Supervisor MQTT service automatically when available; manual broker
+  settings remain available for an external broker.
+- Successful MQTT publishes are logged by topic, without credentials or
+  payloads. Discovery, state, and availability messages are retained.
+- Battery parsing handles formats such as `0x50 (80)` and rejects
+  out-of-range values.
 
 ## 2.5.4
 - When a speaker is switched off, its music is now cut within a fraction of a

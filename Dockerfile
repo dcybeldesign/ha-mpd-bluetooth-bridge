@@ -77,7 +77,7 @@ RUN apk add --no-cache --virtual .gmrender-build-deps \
     && cd /tmp/gmrender-resurrect \
     && ./autogen.sh \
     && ./configure \
-    && make -j"$(nproc)" \
+    && make \
     && make install \
     && cd / \
     && rm -rf /tmp/gmrender-resurrect \

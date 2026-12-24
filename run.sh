@@ -76,14 +76,24 @@ RENDERER_INITIAL_DB=$(awk -v v="${RENDERER_VOLUME}" 'BEGIN { printf "%.2f", (v -
 # default_volume (70 par défaut) aurait rendu tout le monde nettement moins
 # fort après la mise à jour.
 
-# MQTT est configuré par l'utilisateur ; les messages retained permettent à
-# Home Assistant de recréer le capteur après un redémarrage de Core.
+# Les paramètres manuels sont utilisés si mqtt_host est défini ; sinon, on
+# reprend ceux du broker MQTT configuré dans Home Assistant, s'il existe.
+# Les messages retained permettent à Home Assistant de recréer le capteur
+# après un redémarrage de Core.
 MQTT_HOST=$(bashio::config 'mqtt_host')
 MQTT_PORT=$(bashio::config 'mqtt_port')
 MQTT_USERNAME=$(bashio::config 'mqtt_username')
 MQTT_PASSWORD=$(bashio::config 'mqtt_password')
 MQTT_WARNING_EMITTED=0
 if [[ "${MQTT_HOST}" == "null" ]]; then MQTT_HOST=""; fi
+if ! bashio::var.has_value "${MQTT_HOST}" && bashio::services.available 'mqtt'; then
+    MQTT_HOST=$(bashio::services mqtt "host")
+    MQTT_PORT=$(bashio::services mqtt "port")
+    MQTT_USERNAME=$(bashio::services mqtt "username")
+    MQTT_PASSWORD=$(bashio::services mqtt "password")
+fi
+if [[ "${MQTT_HOST}" == "null" ]]; then MQTT_HOST=""; fi
+if [[ "${MQTT_PORT}" == "null" ]] || ! bashio::var.has_value "${MQTT_PORT}"; then MQTT_PORT=1883; fi
 if [[ "${MQTT_USERNAME}" == "null" ]]; then MQTT_USERNAME=""; fi
 if [[ "${MQTT_PASSWORD}" == "null" ]]; then MQTT_PASSWORD=""; fi
 
@@ -439,26 +449,33 @@ battery_percent() {
     ' <<<"${info}"
 }
 
+publish_battery_availability() {
+    local mac="$1" availability="$2"
+    local mac_hex availability_topic
+    mac_hex=$(battery_mqtt_id "${mac}")
+    availability_topic="bluetooth_audio_bridge/${mac_hex}/battery/availability"
+    mqtt_publish "${availability_topic}" "${availability}"
+}
+
 publish_battery_state() {
     local mac="$1" name="$2" state="$3"
-    local mac_hex mqtt_id state_topic availability_topic discovery_topic
-    local discovery_payload availability
+    local mac_hex mqtt_id state_topic discovery_topic
+    local discovery_payload availability expire_after
     mac_hex=$(battery_mqtt_id "${mac}")
     mqtt_id="bluetooth_audio_bridge_${mac_hex}_battery"
     state_topic="bluetooth_audio_bridge/${mac_hex}/battery/state"
-    availability_topic="bluetooth_audio_bridge/${mac_hex}/battery/availability"
     discovery_topic="homeassistant/sensor/${mqtt_id}/config"
+    expire_after=$((RECONNECT_INTERVAL * 3))
     availability="offline"
-    if [[ "${state}" =~ ^[0-9]+$ ]]; then
-        availability="online"
-    fi
+    if [[ "${state}" =~ ^[0-9]+$ ]]; then availability="online"; fi
 
     discovery_payload=$(jq -cn \
-        --arg name "${name} Battery" \
+        --arg name "Battery" \
         --arg unique_id "${mqtt_id}" \
         --arg entity_id "$(battery_entity_id "${mac}")" \
         --arg state_topic "${state_topic}" \
         --arg availability_topic "${availability_topic}" \
+        --argjson expire_after "${expire_after}" \
         --arg device_id "bluetooth_audio_bridge_${mac_hex}" \
         --arg mac "${mac}" \
         --arg device_name "${name}" \
@@ -470,6 +487,7 @@ publish_battery_state() {
           device_class: "battery",
           state_class: "measurement",
           unit_of_measurement: "%",
+          expire_after: $expire_after,
           device: {
             identifiers: [$device_id],
             name: $device_name,
@@ -480,7 +498,7 @@ publish_battery_state() {
     }
 
     if ! mqtt_publish "${discovery_topic}" "${discovery_payload}" ||
-        ! mqtt_publish "${availability_topic}" "${availability}"; then
+        ! publish_battery_availability "${mac}" "${availability}"; then
         return 1
     fi
     if [[ "${state}" =~ ^[0-9]+$ ]]; then
@@ -502,36 +520,24 @@ publish_battery_state() {
 monitor_speaker() {
     local mac="$1" name="$2" sink="$3" card="$4" uuid="$5" port="$6"
     local info renderer_pid="" sink_present=0 sink_lost=0
-    local bt_info_cache="" bt_info_cache_at=-999
+    local battery_initialized=0
     # renderer_pid est une variable LOCALE à cette fonction : chaque appel de
     # monitor_speaker tourne dans son propre processus (le "&" au moment de
     # l'appel, plus bas), donc le renderer_pid d'une enceinte ne peut pas se
     # mélanger avec celui d'une autre, même si le nom de la variable est le
     # même partout.
 
-    refresh_bt_info() {
-        if [ $((SECONDS - bt_info_cache_at)) -ge 2 ] || [ -z "${bt_info_cache}" ]; then
-            bt_info_cache=$(bluetoothctl info "${mac}" 2>/dev/null) || bt_info_cache=""
-            bt_info_cache_at=${SECONDS}
-        fi
-    }
-
-    invalidate_bt_info() {
-        bt_info_cache=""
-        bt_info_cache_at=-999
-    }
-
     is_connected() {
-        refresh_bt_info
-        grep -q "Connected: yes" <<<"${bt_info_cache}"
+        local info
+        info=$(bluetoothctl info "${mac}" 2>/dev/null) || true
+        grep -q "Connected: yes" <<<"${info}"
     }
 
     refresh_battery() {
         local battery_file="/tmp/btui/battery/${mac}"
         local battery
-        refresh_bt_info
         if is_connected; then
-            battery=$(battery_percent "${mac}" "${bt_info_cache}")
+            battery=$(battery_percent "${mac}")
         else
             battery=""
         fi
@@ -541,7 +547,10 @@ monitor_speaker() {
             publish_battery_state "${mac}" "${name}" "${battery}" || true
         elif [ -f "${battery_file}" ]; then
             publish_battery_state "${mac}" "${name}" unavailable || true
+        elif [ "${battery_initialized}" -eq 0 ]; then
+            publish_battery_availability "${mac}" offline || true
         fi
+        battery_initialized=1
     }
 
     # Pause demandée depuis la page d'appairage (GitHub issue #8) : un fichier
@@ -768,10 +777,8 @@ monitor_speaker() {
         else
             bashio::log.warning "${name} disconnected, attempting to reconnect..." || true
             stop_renderer
-            invalidate_bt_info
             connect_speaker "${mac}" "${name}" || true
             sleep 2
-            invalidate_bt_info
             if is_connected; then
                 start_renderer
             fi

@@ -53,10 +53,6 @@ sortie secondaire optionnelle.
   plus lent (dont les mises à jour de batterie et les tentatives de
   reconnexion) s'exécute toutes les `reconnect_interval` secondes (30s par
   défaut).
-- Les réponses d'état Bluetooth sont brièvement mises en cache pour éviter
-  les requêtes redondantes. La page d'appairage s'actualise toutes les
-  environ toutes les 10 secondes au premier plan et toutes les 30 secondes
-  lorsqu'elle est masquée, puis s'actualise dès qu'elle redevient visible.
 - Les deux sorties partagent le même sink PulseAudio et peuvent tourner
   simultanément ; PulseAudio mixe nativement plusieurs clients sur un
   seul sink.
@@ -315,13 +311,17 @@ Toutes les enceintes Bluetooth ne fournissent pas cette information. Si un
 appareil ne publie pas `Battery1`, aucun état de batterie n'est publié.
 Une fois publié, le capteur devient indisponible lorsque l'enceinte se
 déconnecte ou est mise en pause et affiche de nouveau le pourcentage signalé
-après sa reconnexion. Le niveau est actualisé à chaque cycle normal de
-`reconnect_interval`.
+après sa reconnexion. Les capteurs existants deviennent aussi indisponibles
+si aucune valeur n'est disponible au démarrage de l'add-on ou si aucune mise
+à jour n'arrive pendant trois cycles `reconnect_interval`.
 
-Configurez un broker MQTT dans les options de l'add-on (`mqtt_host`,
-`mqtt_port` et, si nécessaire, `mqtt_username` et `mqtt_password`).
-L'intégration MQTT de Home Assistant doit utiliser le même broker avec la
-découverte activée. L'add-on publie des messages retained de découverte,
+L'add-on utilise automatiquement le broker MQTT configuré dans Home
+Assistant lorsque le Supervisor le fournit. Pour utiliser un autre broker,
+renseignez `mqtt_host` dans les options de l'add-on : cela sélectionne les
+paramètres manuels `mqtt_port` (1883 par défaut) et, si nécessaire,
+`mqtt_username` et `mqtt_password`. L'intégration MQTT de Home Assistant
+doit utiliser le même broker avec la découverte activée. L'add-on publie
+des messages retained de découverte,
 d'état et de disponibilité : l'entité et sa dernière valeur sont ainsi
 conservées après un redémarrage de Core. L'entité peut être renommée et
 personnalisée depuis l'interface Home Assistant. Les publications MQTT
