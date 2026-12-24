@@ -14,12 +14,11 @@ name: "Bluetooth Audio Bridge"
 # Ancien nom : "Bluetooth Speaker MPD Bridge" (ancien nom encore avant :
 # "MPD JBL Bridge").
 
-version: "2.5.8"
+version: "2.5.5"
 # Version de l'add-on. À incrémenter à chaque modification si on veut
 # que le Supervisor propose une "mise à jour" plus tard.
-# Bump en 2.5.8 : cache court des états Bluetooth, actualisation moins
-# fréquente de la page masquée et compilation parallèle de gmrender
-# (voir CHANGELOG).
+# Les modifications batterie MQTT non publiées de 2.5.5 à 2.5.7 sont
+# regroupées en 2.5.5 (voir CHANGELOG).
 # Bump en 2.0.0 : changement de nom/slug (rupture de compatibilité pour
 # quiconque avait déjà installé la v1 sous l'ancien slug "mpd_jbl_bridge").
 # Bump en 2.0.1 : correctif du profil audio PulseAudio (voir CHANGELOG).
@@ -137,6 +136,12 @@ host_network: true
 # la table "ports" ci-dessous devient purement documentaire (host_network
 # expose déjà tous les ports du conteneur tels quels, sans mapping Docker).
 
+services:
+  - mqtt:want
+# Le broker MQTT configuré dans Home Assistant est utilisé automatiquement
+# s'il est disponible. `want` garde le broker facultatif ; mqtt_host permet
+# toujours de remplacer ses paramètres par ceux d'un broker externe.
+
 ports:
   6600/tcp: 6600
   # MPD écoute par défaut sur le port 6600 (protocole texte MPD).
@@ -204,8 +209,9 @@ options:
   # additif, aucune installation existante n'est affectée tant que ce champ
   # n'est pas rempli — bluetooth_mac/speaker_name restent la "première"
   # enceinte, exactement comme avant.
-  # mqtt_host vide désactive la publication de batterie jusqu'à ce qu'un
-  # broker MQTT soit configuré ; les autres options définissent son accès.
+  # mqtt_host vide utilise automatiquement le broker fourni par le Supervisor
+  # (si disponible). Renseigner mqtt_host sélectionne les paramètres manuels
+  # ci-dessous, pour utiliser un broker externe.
 
 schema:
   bluetooth_mac: "match(^(([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2})?$)?"
@@ -272,17 +278,14 @@ schema:
   # "Multi-enceintes").
 
   mqtt_host: "str?"
-  # Hôte ou adresse IP du broker MQTT utilisé pour la découverte des
-  # capteurs batterie. Facultatif pour préserver le démarrage des
-  # installations existantes ; sans broker, aucun capteur batterie n'est
-  # publié.
+  # Hôte ou adresse IP d'un broker MQTT externe. Laisser vide pour utiliser
+  # automatiquement le broker fourni par le Supervisor, s'il est disponible.
 
   mqtt_port: "int(1,65535)"
-  # Port du broker MQTT (1883 par défaut).
+  # Port manuel du broker, utilisé avec mqtt_host (1883 par défaut).
 
   mqtt_username: "str?"
-  # Nom d'utilisateur du broker MQTT, facultatif si le broker autorise
-  # les connexions sans authentification.
+  # Identifiants manuels du broker, utilisés avec mqtt_host.
 
   mqtt_password: "password?"
-  # Mot de passe du broker MQTT, facultatif si le broker n'en exige pas.
+  # Mot de passe manuel du broker, utilisé avec mqtt_host.

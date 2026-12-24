@@ -45,3 +45,17 @@ configuration:
       each with its own native media_player. Can also be added from the
       "Bluetooth Audio" panel after pairing. MPD stays on the primary
       speaker only.
+  mqtt_host:
+    name: Manual MQTT broker host
+    description: >-
+      Optional external MQTT broker. Leave empty to use the broker configured
+      in Home Assistant automatically, when available.
+  mqtt_port:
+    name: Manual MQTT broker port
+    description: Used with the manual broker host; defaults to 1883.
+  mqtt_username:
+    name: Manual MQTT username
+    description: Optional credentials used with the manual broker host.
+  mqtt_password:
+    name: Manual MQTT password
+    description: Optional credentials used with the manual broker host.
