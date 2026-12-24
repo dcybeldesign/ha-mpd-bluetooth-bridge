@@ -461,8 +461,15 @@ async function refresh() {
   }
   render();
   const fast = restartingSince || pending || (state && state.busy);
-  timer = setTimeout(refresh, fast ? 2000 : 10000);
+  timer = setTimeout(refresh, fast ? 2000 : document.hidden ? 30000 : 10000);
 }
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) {
+      clearTimeout(timer);
+      refresh();
+  }
+});
 
 async function act(payload) {
   pending = true;
